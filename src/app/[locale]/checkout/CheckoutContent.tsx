@@ -277,6 +277,8 @@ export default function CheckoutContent() {
     shippingArea.postalCode,
     countryId,
     shippingArea.state,
+    // Para recoger, el impuesto es el de la sucursal elegida (en Estados Unidos, el mismo de su caja).
+    deliveryMode === 'pickup' && pickupBranchId ? pickupBranchId : undefined,
   );
   // Las líneas salen del carrito y los montos del resumen: son dos respuestas del API. Si
   // dejan de coincidir (11-nov-2026: otra sesión de la misma cuenta vació el carrito y

@@ -179,6 +179,8 @@ class CartService {
     postalCode?: string,
     countryId?: string,
     state?: string,
+    /** Sucursal elegida para recoger: el API suma el impuesto de esa sucursal (Estados Unidos). */
+    pickupBranchId?: string,
   ): Promise<CheckoutSummary> {
     const sessionId = getSessionId();
     const params = new URLSearchParams();
@@ -186,6 +188,7 @@ class CartService {
     if (postalCode) params.append('postalCode', postalCode);
     if (countryId) params.append('countryId', countryId);
     if (state) params.append('state', state);
+    if (pickupBranchId) params.append('pickupBranchId', pickupBranchId);
 
     const response = await api.get<CheckoutSummary>(`/checkout/summary?${params.toString()}`, {
       headers: { 'x-session-id': sessionId },

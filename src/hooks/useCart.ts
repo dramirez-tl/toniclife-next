@@ -657,11 +657,12 @@ export const useCheckoutSummary = (
   postalCode?: string,
   countryId?: string,
   state?: string,
+  pickupBranchId?: string,
 ) => {
   return useQuery({
-    queryKey: cartKeys.checkoutSummary(shippingMethod, postalCode, countryId, state),
+    queryKey: cartKeys.checkoutSummary(shippingMethod, postalCode, countryId, state, pickupBranchId),
     queryFn: () =>
-      cartService.getCheckoutSummary(shippingMethod, postalCode, countryId, state),
+      cartService.getCheckoutSummary(shippingMethod, postalCode, countryId, state, pickupBranchId),
     staleTime: 60 * 1000, // 1 minute
   });
 };
