@@ -106,6 +106,20 @@ function useInvalidateReadiness() {
   };
 }
 
+/** Tesorería sube un documento a nombre del distribuidor (queda pendiente de validar). */
+export function useUploadReadinessDocument() {
+  const invalidate = useInvalidateReadiness();
+  return useMutation<
+    void,
+    unknown,
+    { customerId: string; document: PaymentDocumentKey; file: File; onProgress?: (percent: number) => void }
+  >({
+    mutationFn: ({ customerId, document, file, onProgress }) =>
+      treasuryReadinessService.uploadDocument(customerId, document, file, onProgress),
+    onSuccess: (_r, vars) => invalidate(vars.customerId),
+  });
+}
+
 export function useReviewDocuments() {
   const invalidate = useInvalidateReadiness();
   return useMutation<ReviewResult, unknown, { customerId: string; payload: ReviewPayload }>({

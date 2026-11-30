@@ -158,7 +158,7 @@ function DocumentViewerBody({ document, signed, isLoading, error, uploaded, onRe
           </p>
         ) : !uploaded ? (
           <p className="p-6 text-center text-sm text-muted-foreground">
-            El distribuidor todavía no sube este documento.
+            Este documento todavía no se sube. Si el distribuidor te lo mandó, súbelo con «Subir documento» en la lista.
           </p>
         ) : isLoading && !signed ? (
           <div className="flex h-full min-h-[240px] items-center justify-center text-muted-foreground">

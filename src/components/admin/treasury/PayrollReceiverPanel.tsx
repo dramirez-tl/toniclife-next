@@ -10,9 +10,12 @@
 // lados: dentro del panel lateral de Bono de Inscripción (PayrollReceiverSheet)
 // y en un diálogo desde la revisión (PaymentReadinessReview).
 //
-// Solo se escribe el perfil de NÓMINA del distribuidor (su RFC propio). El de
-// facturación de sus compras se enseña de consulta y no se modifica: en Tonic
-// Life suele ser el de la líder de la red.
+// El formulario escribe el perfil de NÓMINA del distribuidor (su RFC propio).
+// Desde el 29-nov-2026 el panel también deja, sin salir de aquí: corregir su
+// correo, teléfono y lada (ReceiverContactCard, permiso customers:update) y
+// editar la razón social y los datos fiscales de sus compras con el diálogo de
+// siempre (billing:manage). Ese perfil de facturación suele ser el de la líder
+// de la red: el recibo solo lo usa cuando el RFC es el suyo.
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -47,8 +50,11 @@ import {
   satRejectionHint,
   type PayrollReceiverDraft,
 } from '@/lib/treasury/payroll-receiver';
-import { hasContact, receiverContactLinks } from '@/lib/treasury/receiver-contact';
+import { useCustomerFiscalEditor } from '@/components/admin/billing/invoices/useCustomerFiscalEditor';
+import { useAppSelector } from '@/store/hooks';
+import { selectUserPermissions, selectUserRoles } from '@/store/slices/authSlice';
 import type { PayrollReceiver, PayrollReceiverField } from '@/types/payroll-receiver';
+import { ReceiverContactCard } from './ReceiverContactCard';
 
 /** Lo que el panel necesita saber del recibo pendiente para ofrecer "timbrar". */
 export interface PayrollReceiverStampContext {
@@ -99,80 +105,6 @@ function Card({ title, children, tone = 'plain' }: { title: string; children: Re
 }
 
 const missing = <span className="font-normal italic text-gray-400">Sin capturar</span>;
-
-const contactAction = 'text-xs font-medium text-[#3E667D] hover:underline';
-
-/**
- * Teléfono y correo de la cuenta, para llamarle o escribirle y pedirle sus
- * datos (Tesorería, 28-nov-2026). No sale si el servidor aún no los manda.
- */
-function ContactCard({ receiver }: { receiver: PayrollReceiver }) {
-  if (!receiver.contact) return null;
-  const links = receiverContactLinks(receiver.contact, receiver.countryCode);
-  const { phone, email } = links;
-  const copy = async (value: string, what: string) => {
-    try {
-      await navigator.clipboard.writeText(value);
-      toast.success(`${what} copiado.`);
-    } catch {
-      toast.error(`No se pudo copiar el ${what.toLowerCase()}.`);
-    }
-  };
-  return (
-    <Card title="Para contactarlo">
-      {hasContact(links) ? (
-        <dl className="divide-y divide-gray-100">
-          <Row label="Teléfono">
-            {phone ? (
-              <span className="inline-flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
-                {links.phoneHref ? (
-                  <a href={links.phoneHref} className="font-mono hover:underline">
-                    {phone}
-                  </a>
-                ) : (
-                  <span className="font-mono">{phone}</span>
-                )}
-                {links.whatsappHref && (
-                  <a href={links.whatsappHref} target="_blank" rel="noreferrer" className={contactAction}>
-                    WhatsApp
-                  </a>
-                )}
-                <button type="button" onClick={() => void copy(phone, 'Teléfono')} className={contactAction}>
-                  Copiar
-                </button>
-              </span>
-            ) : (
-              missing
-            )}
-          </Row>
-          <Row label="Correo">
-            {email ? (
-              <span className="inline-flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
-                {links.emailHref ? (
-                  <a href={links.emailHref} className="break-all hover:underline">
-                    {email}
-                  </a>
-                ) : (
-                  <span className="break-all">{email}</span>
-                )}
-                <button type="button" onClick={() => void copy(email, 'Correo')} className={contactAction}>
-                  Copiar
-                </button>
-              </span>
-            ) : (
-              missing
-            )}
-          </Row>
-        </dl>
-      ) : (
-        <p className="text-sm text-gray-600">Su cuenta no tiene teléfono ni correo. Búscalo por medio de su patrocinador o de su CEDEA.</p>
-      )}
-      {!receiver.ready && (
-        <p className="mt-2 text-xs text-gray-500">Pídele su Constancia de Situación Fiscal: de ahí salen el RFC, la CURP y el código postal.</p>
-      )}
-    </Card>
-  );
-}
 
 /** Datos del recibo de UN distribuidor: los pide y, ya cargados, pinta el formulario. */
 export function PayrollReceiverPanel({ customerId, stamp, onStamped, readOnly = false }: PayrollReceiverPanelProps) {
@@ -229,6 +161,18 @@ interface PayrollReceiverFormProps {
 function PayrollReceiverForm({ receiver, stamp, onStamped, readOnly, onRefresh }: PayrollReceiverFormProps) {
   const customerId = receiver.customerId;
   const save = useUpdatePayrollReceiver();
+  // Lo que además se puede corregir desde aquí, según los permisos de la cuenta (el servidor
+  // vuelve a revisarlos): contacto = customers:update; datos fiscales de sus compras = billing:manage.
+  const roles = useAppSelector(selectUserRoles);
+  const permissions = useAppSelector(selectUserPermissions);
+  const can = (permission: string) =>
+    !readOnly &&
+    (roles.includes('super_admin') ||
+      permissions.includes(permission) ||
+      permissions.includes(`${permission.split(':')[0]}:*`));
+  const canEditContact = can('customers:update');
+  const canEditBilling = can('billing:manage');
+  const fiscalEditor = useCustomerFiscalEditor(onRefresh);
 
   // Abre con lo guardado en su perfil de nómina.
   const [draft, setDraft] = useState<PayrollReceiverDraft>(() => draftFromReceiver(receiver));
@@ -359,7 +303,7 @@ function PayrollReceiverForm({ receiver, stamp, onStamped, readOnly, onRefresh }
             );
           })()}
 
-        <ContactCard receiver={r} />
+        <ReceiverContactCard receiver={r} canEdit={canEditContact} />
 
         <Card title="Datos con los que sale su recibo">
           <p className="mb-3 text-sm text-gray-600">
@@ -550,7 +494,7 @@ function PayrollReceiverForm({ receiver, stamp, onStamped, readOnly, onRefresh }
           </Card>
         )}
 
-        <Card title="Facturación de sus compras · solo consulta" tone="muted">
+        <Card title={canEditBilling ? 'Facturación de sus compras' : 'Facturación de sus compras · solo consulta'} tone="muted">
           <dl className="divide-y divide-gray-200">
             <Row label="RFC">
               {r.billing.rfc ? (
@@ -567,9 +511,30 @@ function PayrollReceiverForm({ receiver, stamp, onStamped, readOnly, onRefresh }
             <Row label="Código postal">{r.billing.zipCode ? <span className="font-mono">{r.billing.zipCode}</span> : missing}</Row>
           </dl>
           <p className="mt-2 text-xs text-gray-500">
-            Es a quién se le facturan sus compras (muchas veces, la líder de su red). Aquí no se modifica y el recibo de nómina no lo usa, salvo que sea el suyo.
+            Es a quién se le facturan sus compras (muchas veces, la líder de su red). El recibo de nómina solo usa esta razón social cuando el RFC es
+            el suyo y no hay un «Nombre en el recibo» capturado.
           </p>
+          {canEditBilling && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="mt-3"
+              disabled={fiscalEditor.isLoading}
+              onClick={() =>
+                void fiscalEditor.openFor({
+                  customerId,
+                  rfc: r.billing.rfc,
+                  code: r.customerNumber,
+                  name: r.fullName,
+                })
+              }
+            >
+              {fiscalEditor.isLoading ? 'Cargando…' : 'Editar razón social y datos fiscales'}
+            </Button>
+          )}
         </Card>
+        {fiscalEditor.dialog}
       </div>
     </div>
   );
