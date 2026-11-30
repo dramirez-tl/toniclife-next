@@ -28,8 +28,11 @@ export interface PayrollReceiver {
   countryCode: string | null;
   /** Régimen de comisión asignado (ASIMILADOS, RESICO…) o null. */
   commissionRegime: string | null;
-  /** Para contactarlo y pedirle sus datos (ausente si el servidor aún no lo manda). */
-  contact?: { phone: string | null; email: string | null };
+  /**
+   * Para contactarlo y pedirle sus datos (ausente si el servidor aún no lo manda). El teléfono es el
+   * número nacional y `phoneCountryCode` su lada en dígitos (52, 1, 57, 502).
+   */
+  contact?: { phone: string | null; phoneCountryCode?: string | null; email: string | null };
   /** Lo que se captura: RFC, CURP y C.P. propios del distribuidor. */
   payroll: {
     rfc: string | null;
@@ -77,6 +80,15 @@ export interface PayrollReceiverInput {
   name?: string;
   /** Guardar aunque el RFC y la CURP no parezcan de la misma persona. */
   confirmMismatch?: boolean;
+}
+
+/** Correo, teléfono y lada: solo viaja lo que cambió (un campo ausente no cambia nada). */
+export interface ReceiverContactInput {
+  email?: string;
+  /** Número nacional (10 dígitos; 8 en Guatemala). */
+  phone?: string;
+  /** Lada en dígitos: 52, 1, 57 o 502. */
+  phoneCountryCode?: string;
 }
 
 export type PayrollReceiverField = 'rfc' | 'curp' | 'zipCode' | 'name';

@@ -20,6 +20,7 @@ import Link from 'next/link';
 import { toast } from 'sonner';
 import {
   ArrowPathIcon,
+  ArrowUpTrayIcon,
   BellAlertIcon,
   CheckCircleIcon,
   ChevronLeftIcon,
@@ -62,6 +63,7 @@ import { DocumentViewer } from './DocumentViewer';
 import { DocStatusBadge, ProgressBar, ReadinessStatusBadge } from './ReadinessBadges';
 import { ReviewChecklist } from './ReviewChecklist';
 import { ReviewTimeline } from './ReviewTimeline';
+import { StaffUploadDialog } from './StaffUploadDialog';
 import {
   ApproveDocumentsDialog,
   AssignRegimeDialog,
@@ -180,6 +182,8 @@ export function PaymentReadinessReview({
   const [approveTarget, setApproveTarget] = useState<PaymentDocumentKey[] | null>(null);
   const [rejectTarget, setRejectTarget] = useState<PaymentDocumentKey | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<PaymentDocumentKey | null>(null);
+  // Tesorería sube el documento a nombre del distribuidor (29-nov-2026).
+  const [uploadTarget, setUploadTarget] = useState<PaymentDocumentKey | null>(null);
   const [regimeOpen, setRegimeOpen] = useState(false);
   // Datos del recibo de nómina: esta revisión era de solo consulta (27-nov-2026).
   const [receiptOpen, setReceiptOpen] = useState(false);
@@ -530,6 +534,16 @@ export function PaymentReadinessReview({
                         {state?.notes ? ` — ${state.notes}` : ''}
                       </p>
                     )}
+                    {!status && (
+                      <PermissionGuard permissions={TREASURY_VALIDATE_PERMISSIONS} fallback={<></>}>
+                        <div className="mt-1.5 flex flex-wrap gap-1">
+                          <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => setUploadTarget(doc)}>
+                            <ArrowUpTrayIcon className="mr-1 h-3.5 w-3.5" aria-hidden />
+                            Subir documento
+                          </Button>
+                        </div>
+                      </PermissionGuard>
+                    )}
                     {status && (
                       <div className="mt-1.5 flex flex-wrap gap-1">
                         <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => setSelectedDoc(doc)}>
@@ -552,6 +566,13 @@ export function PaymentReadinessReview({
                           {status === 'validated' && (
                             <Button variant="outline" size="sm" className="h-7 text-xs text-destructive" onClick={() => setRevokeTarget(doc)}>
                               Revocar
+                            </Button>
+                          )}
+                          {/* Uno validado no se sustituye: primero se revoca. */}
+                          {status !== 'validated' && (
+                            <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => setUploadTarget(doc)}>
+                              <ArrowUpTrayIcon className="mr-1 h-3.5 w-3.5" aria-hidden />
+                              Subir otro
                             </Button>
                           )}
                         </PermissionGuard>
@@ -825,6 +846,25 @@ export function PaymentReadinessReview({
             } catch (err) {
               toast.error(treasuryErrorMessage(err, 'No se pudo asignar el régimen'));
             }
+          }}
+        />
+      )}
+      {uploadTarget && (
+        <StaffUploadDialog
+          customerId={customerId}
+          customerLabel={customerLabel}
+          document={uploadTarget}
+          replacing={uploaded(uploadTarget)}
+          onClose={() => setUploadTarget(null)}
+          onUploaded={(doc) => {
+            // El archivo cambió: se olvida la URL firmada anterior y se enseña el nuevo.
+            setSignedUrls((prev) => {
+              const next = { ...prev };
+              delete next[doc];
+              return next;
+            });
+            setSelectedDoc(doc);
+            setUploadTarget(null);
           }}
         />
       )}

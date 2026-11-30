@@ -641,6 +641,29 @@ class TreasuryReadinessService {
     };
   }
 
+  /**
+   * POST /customers/payment-readiness/:customerId/documents/:document/upload (multipart `file`).
+   * Tesorería sube el documento a nombre del distribuidor: queda como versión nueva, pendiente de validar.
+   */
+  async uploadDocument(
+    customerId: string,
+    document: PaymentDocumentKey,
+    file: File,
+    onProgress?: (percent: number) => void,
+  ): Promise<void> {
+    const form = new FormData();
+    form.append('file', file, file.name);
+    await api.post(`${BASE}/${encodeURIComponent(customerId)}/documents/${document}/upload`, form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      onUploadProgress: onProgress
+        ? (evt) => {
+            const total = evt.total ?? 0;
+            if (total > 0) onProgress(Math.round((evt.loaded / total) * 100));
+          }
+        : undefined,
+    });
+  }
+
   /** POST /customers/payment-readiness/:customerId/review */
   async review(customerId: string, payload: ReviewPayload): Promise<ReviewResult> {
     const { data } = await api.post<ReviewResult>(
