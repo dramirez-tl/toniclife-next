@@ -2,6 +2,12 @@
 
 import { useState, useMemo, useCallback } from 'react';
 import { useSalesByProductPeriod } from '@/hooks/useReports';
+import { BranchKindFilter } from '@/components/reports/BranchKindFilter';
+import {
+  branchKindParam,
+  branchKindSuffix,
+  type BranchKindFilter as BranchKindValue,
+} from '@/lib/reports/branch-kind';
 import { usePeriods } from '@/hooks/useMlmPeriods';
 import { toast } from 'sonner';
 import { PermissionGuard } from '@/components/auth';
@@ -94,8 +100,14 @@ function PiezasProductoReport() {
     setAppliedPeriodIds(ids);
   }, [fromPeriodId, toPeriodId, computePeriodIdsInRange]);
 
+  // CEDIS / CEDEAS (29-nov-2026): las sucursales propias depositan día con día y en los CEDEAS el
+  // dinero no llega al momento. Aplica al instante a la pantalla y a lo que se descargue.
+  const [branchKind, setBranchKind] = useState<BranchKindValue>('all');
+  const branchKindApi = branchKindParam(branchKind);
+
   const { data, isLoading, error, isFetching } = useSalesByProductPeriod({
     periodIds: appliedPeriodIds,
+    branchKind: branchKindApi,
   });
 
   // Filter rows by currency
@@ -147,7 +159,7 @@ function PiezasProductoReport() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `piezas_producto_${currencyFilter}.csv`;
+    link.download = `piezas_producto_${currencyFilter}${branchKindSuffix(branchKind)}.csv`;
     link.click();
     URL.revokeObjectURL(url);
     toast.success('Reporte exportado exitosamente');
@@ -248,6 +260,8 @@ function PiezasProductoReport() {
             {computePeriodIdsInRange(fromPeriodId, toPeriodId).length} periodo(s) en el rango seleccionado
           </div>
         )}
+
+        <BranchKindFilter value={branchKind} onChange={setBranchKind} />
       </div>
 
       {/* Currency filter tabs */}

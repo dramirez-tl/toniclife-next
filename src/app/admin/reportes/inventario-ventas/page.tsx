@@ -31,6 +31,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useInventoryFlow } from '@/hooks/useReports';
+import { BranchKindFilter } from '@/components/reports/BranchKindFilter';
+import { branchKindParam, type BranchKindFilter as BranchKindValue } from '@/lib/reports/branch-kind';
 import { reportsService } from '@/services/reports.service';
 import {
   branchListLabel,
@@ -108,7 +110,16 @@ function InventarioVentasContent() {
   // Producto del que se está generando el informe PDF (uno a la vez).
   const [pdfFor, setPdfFor] = useState<string | null>(null);
 
-  const { data, isLoading, isFetching, error, refetch } = useInventoryFlow({ periodId, currency, top });
+  // CEDIS / CEDEAS (29-nov-2026): el inventario, las entradas y las ventas de un solo tipo de sucursal.
+  const [branchKind, setBranchKind] = useState<BranchKindValue>('all');
+  const branchKindApi = branchKindParam(branchKind);
+
+  const { data, isLoading, isFetching, error, refetch } = useInventoryFlow({
+    periodId,
+    currency,
+    top,
+    branchKind: branchKindApi,
+  });
 
   const rows = useMemo(() => filterProducts(data?.rows ?? [], search), [data, search]);
 
@@ -125,7 +136,12 @@ function InventarioVentasContent() {
     setDownloading(true);
     try {
       await reportsService.downloadInventoryFlowXlsx(
-        { periodId: data.period.id, currency: data.currency, top: data.top },
+        {
+          periodId: data.period.id,
+          currency: data.currency,
+          top: data.top,
+          branchKind: data.branchKind ?? undefined,
+        },
         inventoryFlowFilename(data),
       );
     } catch {
@@ -262,6 +278,15 @@ function InventarioVentasContent() {
                 </Button>
               </div>
             </div>
+
+            <BranchKindFilter
+              value={branchKind}
+              onChange={(value) => {
+                setBranchKind(value);
+                setOpen(new Set());
+              }}
+              className="flex flex-wrap items-center gap-2"
+            />
 
             {data && (
               <p className="text-sm text-muted-foreground">

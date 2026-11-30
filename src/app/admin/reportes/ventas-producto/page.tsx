@@ -23,6 +23,8 @@
 import { Fragment, useCallback, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useSalesByProductDetail } from '@/hooks/useReports';
+import { BranchKindFilter } from '@/components/reports/BranchKindFilter';
+import { branchKindParam, type BranchKindFilter as BranchKindValue } from '@/lib/reports/branch-kind';
 import { useActiveBranches } from '@/hooks/useBranches';
 import { reportsService } from '@/services/reports.service';
 import { PermissionGuard } from '@/components/auth';
@@ -93,7 +95,13 @@ export default function VentasProductoPage() {
     [branches],
   );
 
-  const { data, isLoading, isFetching, error, refetch } = useSalesByProductDetail(applied);
+  // CEDIS / CEDEAS (29-nov-2026): se suma a lo aplicado y también viaja al Excel.
+  const [branchKind, setBranchKind] = useState<BranchKindValue>('all');
+  const query = useMemo<SalesByProductDetailQuery>(
+    () => ({ ...applied, branchKind: branchKindParam(branchKind) }),
+    [applied, branchKind],
+  );
+  const { data, isLoading, isFetching, error, refetch } = useSalesByProductDetail(query);
 
   const applyFilter = useCallback(
     (nextBranchId: string, from: string, to: string, nextSearch: string, nextChannel: SalesChannelFilter) => {
@@ -133,7 +141,7 @@ export default function VentasProductoPage() {
     }
     setDownloading(true);
     try {
-      await reportsService.downloadSalesByProductDetailXlsx(applied);
+      await reportsService.downloadSalesByProductDetailXlsx(query);
       toast.success('Excel generado');
     } catch {
       toast.error('No se pudo generar el Excel');
@@ -286,6 +294,7 @@ export default function VentasProductoPage() {
               ))}
             </div>
           </div>
+          <BranchKindFilter value={branchKind} onChange={setBranchKind} />
           <p className="mt-3 text-xs text-gray-400">
             {channelCoverageText(appliedChannel)} Las piezas que salieron gratis por una promoción de temporada (3x2,
             compra 5 y llévate 1, regalos) cuentan en Piezas y se muestran aparte en la columna Gratis

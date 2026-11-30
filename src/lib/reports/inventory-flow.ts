@@ -11,6 +11,7 @@ import type {
   InventoryFlowProductRow,
   InventoryFlowResponse,
 } from '@/types/reports';
+import { branchKindSuffix } from './branch-kind';
 
 export const INVENTORY_FLOW_ZONES: { key: InventoryFlowCurrency; label: string }[] = [
   { key: 'MXN', label: 'México' },
@@ -100,7 +101,7 @@ export function periodStateLabel(
 
 /** 'INVENTARIO_Y_VENTAS_NOVIEMBRE_2026_MXN_20261125.xlsx' */
 export function inventoryFlowFilename(
-  report: Pick<InventoryFlowResponse, 'period' | 'currency' | 'closingDate'>,
+  report: Pick<InventoryFlowResponse, 'period' | 'currency' | 'closingDate' | 'branchKind'>,
 ): string {
   const period = report.period.name
     .normalize('NFD')
@@ -108,7 +109,7 @@ export function inventoryFlowFilename(
     .replace(/[^A-Za-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '')
     .toUpperCase();
-  return `INVENTARIO_Y_VENTAS_${period}_${report.currency}_${report.closingDate.replace(/-/g, '')}.xlsx`;
+  return `INVENTARIO_Y_VENTAS_${period}_${report.currency}_${report.closingDate.replace(/-/g, '')}${branchKindSuffix(report.branchKind)}.xlsx`;
 }
 
 /** Filtra por clave o nombre (sin distinguir mayúsculas ni acentos). */

@@ -1,6 +1,8 @@
 // reports.ts - TypeScript types for Reports module
 // Ref: TONIC_LIFE_2.0_MASTER.md - Sección 5.7 Módulo Reportes
 
+import type { BranchKind } from '@/lib/reports/branch-kind';
+
 // ================================
 // QUERY TYPES
 // ================================
@@ -21,11 +23,15 @@ export interface SalesReportQuery extends DateRangeQuery {
 /** Ventas por sucursal (pantalla): además acepta países de la sucursal, "MX,FN" (sin valor = todos). */
 export interface SalesByBranchQuery extends SalesReportQuery {
   countries?: string;
+  /** Solo CEDIS o solo CEDEAS; sin valor = todas las sucursales. */
+  branchKind?: BranchKind;
 }
 
 /** Los tres Excel de Ventas por sucursal: rango + países de la sucursal, "MX,FN" (sin valor = todos). */
 export interface SalesByBranchDownloadQuery extends DateRangeQuery {
   countries?: string;
+  /** Solo CEDIS o solo CEDEAS; sin valor = todas las sucursales. */
+  branchKind?: BranchKind;
 }
 
 export interface InventoryReportQuery {
@@ -85,6 +91,10 @@ export interface BranchSales {
   branchName: string;
   /** Moneda de la sucursal (ISO 4217). Opcional: API anterior no la manda. */
   currencyCode?: string;
+  /** La sucursal es un CEDEA; false = CEDIS (sucursal propia). Opcional: API anterior no lo manda. */
+  isCedea?: boolean;
+  /** Tipo de sucursal: en qué bloque va. Opcional: API anterior no lo manda. */
+  branchKind?: BranchKind;
   /** POS completadas + pedidos de la tienda en línea pagados de la sucursal. */
   totalSales: number;
   totalMxn: number;
@@ -136,9 +146,42 @@ export interface SalesFxSummary {
   byCurrency: SalesFxByCurrency[];
 }
 
+/** Total de un tipo de sucursal en una moneda, partido en caja y pedidos en línea. */
+export interface BranchKindCurrencyTotal {
+  currencyCode: string;
+  total: number;
+  /** Lo cobrado en la caja de las sucursales. */
+  posTotal: number;
+  /** Pedidos de la tienda en línea: los cobra la empresa (tarjeta u OXXO). */
+  onlineTotal: number;
+}
+
+/**
+ * Resumen de Ventas por sucursal por tipo: CEDIS (sucursales propias, depositan día con día) y
+ * CEDEAS (lo cobrado en su caja no llega al momento).
+ */
+export interface BranchKindSummary {
+  kind: BranchKind;
+  label: string;
+  /** Sucursales de este tipo con ventas en el rango. */
+  branches: number;
+  orderCount: number;
+  posCount: number;
+  onlineCount: number;
+  byCurrency: BranchKindCurrencyTotal[];
+  /** Consolidado en pesos con la tasa del periodo; null si el rango no es de ningún periodo. */
+  totalMxn: number | null;
+  posTotalMxn: number | null;
+  onlineTotalMxn: number | null;
+  /** Monedas con venta que no se pudieron convertir. */
+  missing: string[];
+}
+
 export interface SalesByBranchResponse {
   summary: SalesSummary;
   branches: BranchSales[];
+  /** Siempre los dos tipos, primero CEDIS. Opcional: API anterior no lo manda. */
+  kinds?: BranchKindSummary[];
   fx: SalesFxSummary | null;
 }
 
@@ -614,6 +657,8 @@ export interface AnalyticsResponse {
 
 export interface ProductByPeriodQuery {
   periodIds: string[];
+  /** Solo CEDIS o solo CEDEAS; sin valor = todas las sucursales. */
+  branchKind?: BranchKind;
 }
 
 export interface ProductPeriodQuantity {
@@ -645,6 +690,8 @@ export interface SalesByUserQuery {
   sellerIds?: string[];
   /** Distribuidor: número (v2 o legacy) o parte del nombre. */
   customer?: string;
+  /** Solo las ventas de CEDIS o de CEDEAS; sin valor = todas las sucursales. */
+  branchKind?: BranchKind;
 }
 
 export interface SaleByUserRow {
@@ -685,6 +732,8 @@ export interface SalesByUserResponse {
 export interface NewDistributorsQuery {
   /** Cualquier fecha YYYY-MM-DD de la semana (altas de miércoles a martes). */
   weekOf?: string;
+  /** Por la sucursal del inscrito: solo CEDIS o solo CEDEAS; sin valor = todas. */
+  branchKind?: BranchKind;
 }
 
 export interface NewDistributorRow {
@@ -1220,6 +1269,8 @@ export interface SalesByProductDetailQuery extends DateRangeQuery {
   search?: string;
   /** Canal: sin valor = caja y tienda en línea; `pos` = solo caja; `online` = solo tienda en línea. */
   channel?: 'pos' | 'online';
+  /** Solo CEDIS o solo CEDEAS; sin valor = todas las sucursales. */
+  branchKind?: BranchKind;
 }
 
 /**
@@ -1384,6 +1435,8 @@ export interface InventoryFlowQuery {
   currency?: InventoryFlowCurrency;
   /** Cuántos productos (los más vendidos). Default 15. */
   top?: number;
+  /** Solo las sucursales CEDIS o solo los CEDEAS; sin valor = todas. */
+  branchKind?: BranchKind;
 }
 
 export interface InventoryFlowPeriod {
@@ -1460,6 +1513,8 @@ export interface InventoryFlowResponse {
   period: InventoryFlowPeriod;
   currency: InventoryFlowCurrency;
   region: string;
+  /** Tipo de sucursal con que se armó; null o ausente = todas (CEDIS y CEDEAS). */
+  branchKind?: BranchKind | null;
   top: number;
   /** true = el periodo sigue en curso y el cierre es la existencia de este momento. */
   inProgress: boolean;

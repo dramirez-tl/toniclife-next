@@ -283,7 +283,7 @@ export function useAnalytics(query: AnalyticsQuery) {
 
 export function useSalesByProductPeriod(query: ProductByPeriodQuery) {
   return useQuery({
-    queryKey: ['reports', 'sales', 'by-product-period', query.periodIds],
+    queryKey: ['reports', 'sales', 'by-product-period', query.periodIds, query.branchKind ?? 'all'],
     queryFn: () => reportsService.getSalesByProductPeriod(query),
     enabled: query.periodIds.length > 0,
     staleTime: 1000 * 60 * 5,
@@ -309,7 +309,7 @@ export function useSalesByUser(query: SalesByUserQuery) {
 
 export function useNewDistributors(query: NewDistributorsQuery) {
   return useQuery({
-    queryKey: ['reports', 'new-distributors', query.weekOf ?? 'current'],
+    queryKey: ['reports', 'new-distributors', query.weekOf ?? 'current', query.branchKind ?? 'all'],
     queryFn: () => reportsService.getNewDistributors(query),
     // Las altas de la semana cambian durante el día: caché corta.
     staleTime: 1000 * 60,
@@ -358,6 +358,7 @@ export function useInventoryFlow(query: InventoryFlowQuery) {
       query.periodId ?? 'current',
       query.currency ?? 'MXN',
       query.top ?? 15,
+      query.branchKind ?? 'all',
     ],
     queryFn: () => reportsService.getInventoryFlow(query),
     retry: false,

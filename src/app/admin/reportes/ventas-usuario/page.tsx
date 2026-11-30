@@ -13,6 +13,12 @@
 
 import { Fragment, useState, useMemo, useCallback } from 'react';
 import { useSalesByUser } from '@/hooks/useReports';
+import { BranchKindFilter } from '@/components/reports/BranchKindFilter';
+import {
+  branchKindParam,
+  branchKindSuffix,
+  type BranchKindFilter as BranchKindValue,
+} from '@/lib/reports/branch-kind';
 import { usePeriods, useCurrentPeriod } from '@/hooks/useMlmPeriods';
 import { toast } from 'sonner';
 import { ChevronDownIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
@@ -87,10 +93,16 @@ function VentasUsuarioContent() {
   // Consulta aplicada (cambia al presionar Consultar o al elegir un distribuidor).
   const [applied, setApplied] = useState<{ start: string; end: string; customer: string } | null>(null);
 
+  // CEDIS / CEDEAS (29-nov-2026): las sucursales propias depositan día con día y en los CEDEAS el
+  // dinero no llega al momento. Aplica al instante a la pantalla y a lo que se descargue.
+  const [branchKind, setBranchKind] = useState<BranchKindValue>('all');
+  const branchKindApi = branchKindParam(branchKind);
+
   const { data, isLoading, error, isFetching } = useSalesByUser({
     startDate: applied?.start ?? '',
     endDate: applied?.end ?? '',
     customer: applied?.customer || undefined,
+    branchKind: branchKindApi,
   });
 
   const applyFilters = useCallback(
@@ -160,7 +172,7 @@ function VentasUsuarioContent() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `ventas_usuario_${applied.start}_${applied.end}.csv`;
+    link.download = `ventas_usuario_${applied.start}_${applied.end}${branchKindSuffix(branchKind)}.csv`;
     link.click();
     URL.revokeObjectURL(url);
     toast.success('Reporte exportado');
@@ -240,6 +252,8 @@ function VentasUsuarioContent() {
             )}
           </Button>
         </div>
+
+        <BranchKindFilter value={branchKind} onChange={setBranchKind} />
 
         {applied?.customer && (
           <div className="mt-3 flex flex-wrap items-center gap-1.5">

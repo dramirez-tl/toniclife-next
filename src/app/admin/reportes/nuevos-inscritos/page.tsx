@@ -29,6 +29,8 @@ import {
 } from '@/components/ui/table';
 import { PermissionGuard } from '@/components/auth';
 import { useNewDistributors } from '@/hooks/useReports';
+import { BranchKindFilter } from '@/components/reports/BranchKindFilter';
+import { branchKindParam, type BranchKindFilter as BranchKindValue } from '@/lib/reports/branch-kind';
 import { reportsService } from '@/services/reports.service';
 import type { NewDistributorRow } from '@/types/reports';
 
@@ -103,7 +105,13 @@ export default function NuevosInscritosPage() {
 function NuevosInscritosContent() {
   // Semana elegida (cualquier día de ella); vacío = la del próximo taller.
   const [weekOf, setWeekOf] = useState<string | undefined>(undefined);
-  const { data, isLoading, isFetching, error, refetch } = useNewDistributors({ weekOf });
+  // CEDIS / CEDEAS (29-nov-2026): por la sucursal del inscrito. Aplica a la pantalla y al Excel.
+  const [branchKind, setBranchKind] = useState<BranchKindValue>('all');
+  const branchKindApi = branchKindParam(branchKind);
+  const { data, isLoading, isFetching, error, refetch } = useNewDistributors({
+    weekOf,
+    branchKind: branchKindApi,
+  });
   const [search, setSearch] = useState('');
   const [downloading, setDownloading] = useState(false);
 
@@ -131,7 +139,10 @@ function NuevosInscritosContent() {
     if (!data) return;
     setDownloading(true);
     try {
-      await reportsService.downloadNewDistributorsXlsx({ weekOf: data.workshopDate });
+      await reportsService.downloadNewDistributorsXlsx({
+        weekOf: data.workshopDate,
+        branchKind: branchKindApi,
+      });
     } catch {
       toast.error('No se pudo descargar el Excel');
     } finally {
@@ -249,6 +260,7 @@ function NuevosInscritosContent() {
               </Button>
             </div>
           </div>
+          <BranchKindFilter value={branchKind} onChange={setBranchKind} />
         </div>
 
         {error && (

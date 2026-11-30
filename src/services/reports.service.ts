@@ -4,6 +4,7 @@
 import api from '@/lib/api';
 import { saveBlob } from '@/lib/download';
 import { salesCountrySuffix } from '@/lib/sales-country-filter';
+import { branchKindSuffix } from '@/lib/reports/branch-kind';
 import {
   buildStripePaymentsCsv,
   stripeCsvFilename,
@@ -120,6 +121,8 @@ class ReportsService {
     if (query.channel) params.append('channel', query.channel);
     // Países de la sucursal ("MX,FN"); sin valor el API trae todos.
     if (query.countries) params.append('countries', query.countries);
+    // Tipo de sucursal (cedis | cedea); sin valor el API trae todas.
+    if (query.branchKind) params.append('branchKind', query.branchKind);
 
     const response = await api.get<SalesByBranchResponse>(
       `/reports/sales/by-branch?${params.toString()}`
@@ -143,6 +146,7 @@ class ReportsService {
         endDate: query.endDate,
         ...(query.branchId ? { branchId: query.branchId } : {}),
         ...(query.countries ? { countries: query.countries } : {}),
+        ...(query.branchKind ? { branchKind: query.branchKind } : {}),
       },
       responseType: 'blob',
     });
@@ -155,7 +159,7 @@ class ReportsService {
       `${p(now.getHours())}${p(now.getMinutes())}${p(now.getSeconds())}`;
     saveBlob(
       response.data as BlobPart,
-      `REPORTE_VENTAS_POR_SUCURSAL_${stamp}${salesCountrySuffix(query.countries)}.xlsx`,
+      `REPORTE_VENTAS_POR_SUCURSAL_${stamp}${salesCountrySuffix(query.countries)}${branchKindSuffix(query.branchKind)}.xlsx`,
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     );
   }
@@ -173,6 +177,7 @@ class ReportsService {
         endDate: query.endDate,
         ...(query.branchId ? { branchId: query.branchId } : {}),
         ...(query.countries ? { countries: query.countries } : {}),
+        ...(query.branchKind ? { branchKind: query.branchKind } : {}),
       },
       responseType: 'blob',
     });
@@ -180,7 +185,7 @@ class ReportsService {
     const compact = (d: string) => d.slice(0, 10).replace(/-/g, '');
     saveBlob(
       response.data as BlobPart,
-      `VENTAS_POR_SUCURSAL_POR_DIA_${compact(query.startDate)}_${compact(query.endDate)}${salesCountrySuffix(query.countries)}.xlsx`,
+      `VENTAS_POR_SUCURSAL_POR_DIA_${compact(query.startDate)}_${compact(query.endDate)}${salesCountrySuffix(query.countries)}${branchKindSuffix(query.branchKind)}.xlsx`,
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     );
   }
@@ -198,6 +203,7 @@ class ReportsService {
         endDate: query.endDate,
         ...(query.branchId ? { branchId: query.branchId } : {}),
         ...(query.countries ? { countries: query.countries } : {}),
+        ...(query.branchKind ? { branchKind: query.branchKind } : {}),
       },
       responseType: 'blob',
     });
@@ -205,7 +211,7 @@ class ReportsService {
     const compact = (d: string) => d.slice(0, 10).replace(/-/g, '');
     saveBlob(
       response.data as BlobPart,
-      `VENTAS_RESUMEN_POR_DIA_${compact(query.startDate)}_${compact(query.endDate)}${salesCountrySuffix(query.countries)}.xlsx`,
+      `VENTAS_RESUMEN_POR_DIA_${compact(query.startDate)}_${compact(query.endDate)}${salesCountrySuffix(query.countries)}${branchKindSuffix(query.branchKind)}.xlsx`,
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     );
   }
@@ -428,6 +434,7 @@ class ReportsService {
     for (const id of query.periodIds) {
       params.append('periodIds', id);
     }
+    if (query.branchKind) params.append('branchKind', query.branchKind);
     const response = await api.get<ProductByPeriodResponse>(
       `/reports/sales/by-product-period?${params.toString()}`
     );
@@ -447,6 +454,7 @@ class ReportsService {
       }
     }
     if (query.customer?.trim()) params.append('customer', query.customer.trim());
+    if (query.branchKind) params.append('branchKind', query.branchKind);
     const response = await api.get<SalesByUserResponse>(
       `/reports/sales/by-user?${params.toString()}`
     );
@@ -460,7 +468,7 @@ class ReportsService {
   /** Backend: GET /reports/new-distributors (cohorte semanal mié → mar). */
   async getNewDistributors(query: NewDistributorsQuery): Promise<NewDistributorsResponse> {
     const response = await api.get<NewDistributorsResponse>('/reports/new-distributors', {
-      params: query.weekOf ? { weekOf: query.weekOf } : {},
+      params: newDistributorsParams(query),
     });
     return response.data;
   }
@@ -468,13 +476,13 @@ class ReportsService {
   /** Backend: GET /reports/new-distributors/xlsx — descarga NUEVOS_INSCRITOS_<inicio>_<fin>.xlsx. */
   async downloadNewDistributorsXlsx(query: NewDistributorsQuery): Promise<void> {
     const response = await api.get('/reports/new-distributors/xlsx', {
-      params: query.weekOf ? { weekOf: query.weekOf } : {},
+      params: newDistributorsParams(query),
       responseType: 'blob',
     });
     // Content-Disposition no se expone por CORS: el nombre lleva la semana pedida.
     saveBlob(
       response.data as BlobPart,
-      `NUEVOS_INSCRITOS_${query.weekOf ?? downloadStamp()}.xlsx`,
+      `NUEVOS_INSCRITOS_${query.weekOf ?? downloadStamp()}${branchKindSuffix(query.branchKind)}.xlsx`,
       XLSX_MIME,
     );
   }
@@ -606,6 +614,7 @@ class ReportsService {
         ...(query.search ? { search: query.search } : {}),
         // Sin `channel` el API trae caja + tienda en línea.
         ...(query.channel ? { channel: query.channel } : {}),
+        ...(query.branchKind ? { branchKind: query.branchKind } : {}),
       },
     });
     return response.data;
@@ -621,10 +630,15 @@ class ReportsService {
         ...(query.productId ? { productId: query.productId } : {}),
         ...(query.search ? { search: query.search } : {}),
         ...(query.channel ? { channel: query.channel } : {}),
+        ...(query.branchKind ? { branchKind: query.branchKind } : {}),
       },
       responseType: 'blob',
     });
-    saveBlob(response.data as BlobPart, `VENTAS_POR_PRODUCTO_${downloadStamp()}.xlsx`, XLSX_MIME);
+    saveBlob(
+      response.data as BlobPart,
+      `VENTAS_POR_PRODUCTO_${downloadStamp()}${branchKindSuffix(query.branchKind)}.xlsx`,
+      XLSX_MIME,
+    );
   }
 
   async getCashCutByBranch(query: CashCutQuery): Promise<CashCutResponse> {
@@ -699,6 +713,15 @@ function inventoryFlowParams(query: InventoryFlowQuery): Record<string, string |
   if (query.periodId) params.periodId = query.periodId;
   if (query.currency) params.currency = query.currency;
   if (query.top) params.top = query.top;
+  if (query.branchKind) params.branchKind = query.branchKind;
+  return params;
+}
+
+/** Semana y tipo de sucursal de Nuevos inscritos: solo viaja lo que se eligió. */
+function newDistributorsParams(query: NewDistributorsQuery): Record<string, string> {
+  const params: Record<string, string> = {};
+  if (query.weekOf) params.weekOf = query.weekOf;
+  if (query.branchKind) params.branchKind = query.branchKind;
   return params;
 }
 

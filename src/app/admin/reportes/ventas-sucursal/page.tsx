@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 
-import { useState, useMemo, useCallback, useEffect } from 'react';
+import { Fragment, useState, useMemo, useCallback, useEffect } from 'react';
 import { useSalesByBranch } from '@/hooks/useReports';
 import { usePeriods, useCurrentPeriod } from '@/hooks/useMlmPeriods';
 import { reportsService } from '@/services/reports.service';
@@ -14,6 +14,17 @@ import {
   salesCountrySuffix,
   toggleSalesCountry,
 } from '@/lib/sales-country-filter';
+import {
+  BRANCH_KIND_DESCRIPTION,
+  BRANCH_KIND_LABEL,
+  branchKindOf,
+  branchKindParam,
+  branchKindSuffix,
+  groupBranchesByKind,
+  type BranchKindFilter as BranchKindValue,
+} from '@/lib/reports/branch-kind';
+import { BranchKindFilter } from '@/components/reports/BranchKindFilter';
+import type { BranchKindSummary } from '@/types/reports';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { Input } from '@/components/ui/input';
 import { toast } from 'sonner';
@@ -90,6 +101,26 @@ function branchCurrency(code: string | undefined): CurrencyCode {
   return CURRENCY_CONFIG.some((c) => c.key === code) ? (code as CurrencyCode) : 'MXN';
 }
 
+/** Columnas de la tabla: sucursal + monedas + caja + en línea + ventas + periodo + corte. */
+const TABLE_COLUMNS = CURRENCY_CONFIG.length + 6;
+
+type KindAmount = 'total' | 'posTotal' | 'onlineTotal';
+
+/**
+ * Importes de un tipo de sucursal para su tarjeta: el consolidado en pesos cuando el rango es de
+ * un periodo (hay tasa); si no, una cifra por moneda (nunca se suman pesos con dólares).
+ */
+function kindAmounts(kind: BranchKindSummary, pick: KindAmount): string[] {
+  const consolidated =
+    pick === 'total' ? kind.totalMxn : pick === 'posTotal' ? kind.posTotalMxn : kind.onlineTotalMxn;
+  if (consolidated !== null && consolidated !== undefined) return [formatCurrency(consolidated, 'MXN')];
+  // Sin consolidado cada cifra dice su moneda: "$1,000.00" puede ser pesos o dólares.
+  const parts = kind.byCurrency
+    .filter((c) => c[pick] !== 0)
+    .map((c) => `${formatCurrency(c[pick], branchCurrency(c.currencyCode))} ${c.currencyCode}`);
+  return parts.length > 0 ? parts : [formatCurrency(0, 'MXN')];
+}
+
 export default function VentasSucursalPage() {
   const { data: periods, isLoading: periodsLoading } = usePeriods();
   const { data: currentPeriod } = useCurrentPeriod();
@@ -114,6 +145,10 @@ export default function VentasSucursalPage() {
   const [countries, setCountries] = useState<string[]>([]);
   const countriesParam = salesCountriesParam(countries);
   const countriesLabel = salesCountriesLabel(countries);
+  // CEDIS / CEDEAS (29-nov-2026): las sucursales propias depositan día con día y en los CEDEAS el
+  // dinero no llega al momento. Igual que el país, aplica al instante a la pantalla, al CSV y a los Excel.
+  const [branchKind, setBranchKind] = useState<BranchKindValue>('all');
+  const branchKindApi = branchKindParam(branchKind);
 
   // Auto-select current period once loaded
   useEffect(() => {
@@ -133,6 +168,7 @@ export default function VentasSucursalPage() {
     startDate: appliedStart,
     endDate: appliedEnd,
     countries: countriesParam,
+    branchKind: branchKindApi,
   });
 
   const applyDates = useCallback((from: string, to: string) => {
@@ -181,6 +217,7 @@ export default function VentasSucursalPage() {
         startDate: appliedStart,
         endDate: appliedEnd,
         countries: countriesParam,
+        branchKind: branchKindApi,
       });
       toast.success('Excel generado');
     } catch {
@@ -211,6 +248,7 @@ export default function VentasSucursalPage() {
         startDate: appliedStart,
         endDate: appliedEnd,
         countries: countriesParam,
+        branchKind: branchKindApi,
       });
       toast.success('Excel por día generado');
     } catch {
@@ -233,6 +271,7 @@ export default function VentasSucursalPage() {
         startDate: appliedStart,
         endDate: appliedEnd,
         countries: countriesParam,
+        branchKind: branchKindApi,
       });
       toast.success('Resumen por día generado');
     } catch {
@@ -267,6 +306,30 @@ export default function VentasSucursalPage() {
   // Venta en caja y pedidos en línea del pie, por moneda (no se suman pesos con dólares).
   const channelTotals = useMemo(() => channelSplitByCurrency(data?.branches ?? []), [data]);
 
+  // Bloques de la tabla: primero CEDIS, luego CEDEAS, cada uno con su subtotal. Si el API todavía no
+  // manda el tipo de cada sucursal (`kinds`), la tabla sale corrida como antes.
+  const showBlocks = Array.isArray(data?.kinds);
+  const branchGroups = useMemo(
+    () =>
+      groupBranchesByKind(data?.branches ?? []).map((group) => ({
+        ...group,
+        byCurrency: Object.fromEntries(
+          CURRENCY_CONFIG.map((c) => [
+            c.key,
+            group.branches.reduce(
+              (sum, b) => sum + getCurrencyTotal(b as unknown as Record<string, unknown>, c.key),
+              0,
+            ),
+          ]),
+        ) as Record<CurrencyCode, number>,
+        channel: channelSplitByCurrency(group.branches),
+        orderCount: group.branches.reduce((sum, b) => sum + b.orderCount, 0),
+        onlineCount: group.branches.reduce((sum, b) => sum + (b.onlineCount ?? 0), 0),
+      })),
+    [data],
+  );
+  const kindCards = useMemo(() => (data?.kinds ?? []).filter((k) => k.branches > 0), [data]);
+
   const handleExportCSV = () => {
     if (!data?.branches?.length) {
       toast.error('No hay datos para exportar');
@@ -282,16 +345,37 @@ export default function VentasSucursalPage() {
       'Pedidos en línea',
       'Ventas/Documentos',
       'Período',
+      // Al final, para no mover las columnas de siempre.
+      'Tipo de sucursal',
     ];
-    const rows = data.branches.map((b) => [
-      b.branchName,
-      ...CURRENCY_CONFIG.map((c) => getCurrencyTotal(b as unknown as Record<string, unknown>, c.key).toFixed(2)),
-      branchChannelSplit(b).register.toFixed(2),
-      (b.onlineTotal ?? 0).toFixed(2),
-      (b.onlineCount ?? 0).toString(),
-      b.orderCount.toString(),
-      periodLabel,
-    ]);
+    // Primero CEDIS y luego CEDEAS, cada bloque con su subtotal (igual que la pantalla).
+    const rows: string[][] = [];
+    for (const group of branchGroups) {
+      for (const b of group.branches) {
+        rows.push([
+          b.branchName,
+          ...CURRENCY_CONFIG.map((c) => getCurrencyTotal(b as unknown as Record<string, unknown>, c.key).toFixed(2)),
+          branchChannelSplit(b).register.toFixed(2),
+          (b.onlineTotal ?? 0).toFixed(2),
+          (b.onlineCount ?? 0).toString(),
+          b.orderCount.toString(),
+          periodLabel,
+          showBlocks ? (branchKindOf(b) === 'cedea' ? 'CEDEA' : 'CEDIS') : '',
+        ]);
+      }
+      if (showBlocks) {
+        rows.push([
+          `SUBTOTAL ${group.label}`,
+          ...CURRENCY_CONFIG.map((c) => group.byCurrency[c.key].toFixed(2)),
+          '',
+          '',
+          group.onlineCount.toString(),
+          group.orderCount.toString(),
+          periodLabel,
+          group.label,
+        ]);
+      }
+    }
     rows.push([
       'TOTAL',
       ...CURRENCY_CONFIG.map((c) => totalsByKey[c.key].toFixed(2)),
@@ -300,6 +384,7 @@ export default function VentasSucursalPage() {
       totals.onlineCount.toString(),
       totals.orderCount.toString(),
       periodLabel,
+      '',
     ]);
 
     const csvContent = [headers.join(','), ...rows.map((r) => r.map((c) => `"${c}"`).join(','))].join('\n');
@@ -307,7 +392,7 @@ export default function VentasSucursalPage() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `ventas_sucursal_${appliedStart}_${appliedEnd}${salesCountrySuffix(countriesParam)}.csv`;
+    link.download = `ventas_sucursal_${appliedStart}_${appliedEnd}${salesCountrySuffix(countriesParam)}${branchKindSuffix(branchKind)}.csv`;
     link.click();
     URL.revokeObjectURL(url);
     toast.success('Reporte exportado exitosamente');
@@ -557,7 +642,70 @@ export default function VentasSucursalPage() {
               : `Solo sucursales de ${countriesLabel}: así salen la pantalla, el CSV y los Excel.`}
           </span>
         </div>
+        <BranchKindFilter
+          value={branchKind}
+          onChange={setBranchKind}
+          className="mt-3 flex flex-wrap items-center gap-2"
+        />
       </div>
+
+      {/* CEDIS y CEDEAS por separado: cuánto vendió cada tipo y cuánto de eso pasó por su caja. */}
+      {data && kindCards.length > 0 && (
+        <div className={`grid grid-cols-1 gap-4 ${kindCards.length > 1 ? 'md:grid-cols-2' : ''}`}>
+          {kindCards.map((kind) => (
+            <div key={kind.kind} className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <p className="text-sm font-bold uppercase tracking-wide text-[#3E667D]">{kind.label}</p>
+                <p className="text-xs text-gray-400">
+                  {kind.branches.toLocaleString()} {kind.branches === 1 ? 'sucursal' : 'sucursales'} ·{' '}
+                  {kind.orderCount.toLocaleString()} ventas/documentos
+                </p>
+              </div>
+              <p className="mt-0.5 text-xs text-gray-500">{BRANCH_KIND_DESCRIPTION[kind.kind]}</p>
+              <div className="mt-3 text-xl font-bold text-gray-900 tabular-nums">
+                {kindAmounts(kind, 'total').map((amount, i) => (
+                  <p key={i}>{amount}</p>
+                ))}
+              </div>
+              <p className="text-[11px] leading-tight text-gray-400">
+                {kind.totalMxn !== null
+                  ? kind.byCurrency.length > 1
+                    ? `En pesos con la tasa del periodo${data.fx ? ` ${data.fx.periodName}` : ''}: ${kind.byCurrency
+                        .map((c) => formatCurrency(c.total, branchCurrency(c.currencyCode)) + ' ' + c.currencyCode)
+                        .join(' · ')}`
+                    : 'Total del rango'
+                  : 'El rango no corresponde a un periodo: cada moneda por separado'}
+                {kind.missing.length > 0 && ` · sin tasa: ${kind.missing.join(', ')}`}
+              </p>
+              <dl className="mt-3 grid grid-cols-2 gap-3 border-t border-gray-100 pt-3 text-xs">
+                <div>
+                  <dt className="text-gray-400">Venta en caja</dt>
+                  <dd className="mt-0.5 font-semibold text-gray-800 tabular-nums">
+                    {kindAmounts(kind, 'posTotal').map((amount, i) => (
+                      <p key={i}>{amount}</p>
+                    ))}
+                  </dd>
+                  <dd className="mt-0.5 text-[11px] leading-tight text-gray-400">
+                    {kind.kind === 'cedea' ? 'La cobra el CEDEA: no llega al momento' : 'Se deposita día con día'}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-gray-400">Pedidos en línea</dt>
+                  <dd className="mt-0.5 font-semibold text-gray-800 tabular-nums">
+                    {kindAmounts(kind, 'onlineTotal').map((amount, i) => (
+                      <p key={i}>{amount}</p>
+                    ))}
+                  </dd>
+                  <dd className="mt-0.5 text-[11px] leading-tight text-gray-400">
+                    {kind.onlineCount.toLocaleString()} {kind.onlineCount === 1 ? 'pedido' : 'pedidos'} · los cobra la
+                    tienda (tarjeta u OXXO)
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Summary Cards */}
       {data && (
@@ -695,7 +843,20 @@ export default function VentasSucursalPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {data.branches.map((branch, idx) => (
+                {branchGroups.map((group) => (
+                  <Fragment key={group.kind}>
+                    {showBlocks && (
+                      <TableRow className="border-y border-[#3E667D]/15 bg-[#3E667D]/[0.07] hover:bg-[#3E667D]/[0.07]">
+                        <TableCell colSpan={TABLE_COLUMNS} className="px-4 py-2.5 text-sm font-bold text-[#3E667D]">
+                          {group.label}
+                          <span className="ml-2 text-xs font-normal text-gray-500">
+                            {group.branches.length.toLocaleString()}{' '}
+                            {group.branches.length === 1 ? 'sucursal' : 'sucursales'} · {group.description}
+                          </span>
+                        </TableCell>
+                      </TableRow>
+                    )}
+                    {group.branches.map((branch, idx) => (
                   <TableRow
                     key={branch.branchId}
                     className={`border-b border-gray-100 transition-colors hover:bg-[#3E667D]/[0.03] ${idx % 2 === 0 ? 'bg-white' : 'bg-gray-50/50'}`}
@@ -740,6 +901,60 @@ export default function VentasSucursalPage() {
                       </Link>
                     </TableCell>
                   </TableRow>
+                    ))}
+                    {showBlocks && (
+                      <TableRow className="border-b-2 border-gray-200 bg-gray-50 hover:bg-gray-50">
+                        <TableCell className="px-4 py-3 text-sm font-semibold text-gray-800 whitespace-nowrap">
+                          Subtotal {BRANCH_KIND_LABEL[group.kind]}
+                        </TableCell>
+                        {CURRENCY_CONFIG.map((c) => (
+                          <TableCell
+                            key={c.key}
+                            className="px-4 py-3 text-sm text-right font-semibold text-gray-800 whitespace-nowrap tabular-nums"
+                          >
+                            {formatCurrency(group.byCurrency[c.key], c.key)}
+                          </TableCell>
+                        ))}
+                        {/* Caja y en línea por moneda: no se suman pesos con dólares. */}
+                        <TableCell className="px-4 py-3 text-sm text-right font-semibold text-gray-800 whitespace-nowrap tabular-nums">
+                          {group.channel.length > 0
+                            ? group.channel.map((t) => (
+                                <div key={t.currency}>
+                                  {formatCurrency(t.register, branchCurrency(t.currency))}
+                                  {group.channel.length > 1 && (
+                                    <span className="ml-1 text-xs font-medium">{t.currency}</span>
+                                  )}
+                                </div>
+                              ))
+                            : '—'}
+                        </TableCell>
+                        <TableCell className="px-4 py-3 text-sm text-right font-semibold text-gray-800 whitespace-nowrap tabular-nums">
+                          {group.onlineCount ? (
+                            group.channel
+                              .filter((t) => t.onlineCount > 0)
+                              .map((t) => (
+                                <div key={t.currency}>
+                                  {formatCurrency(t.online, branchCurrency(t.currency))}
+                                  {group.channel.length > 1 && (
+                                    <span className="ml-1 text-xs font-medium">{t.currency}</span>
+                                  )}
+                                  <span className="ml-1.5 text-xs font-medium text-gray-500">
+                                    ({t.onlineCount.toLocaleString()} {t.onlineCount === 1 ? 'pedido' : 'pedidos'})
+                                  </span>
+                                </div>
+                              ))
+                          ) : (
+                            <span className="font-normal text-gray-300">—</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="px-4 py-3 text-sm text-right font-semibold text-gray-800 tabular-nums">
+                          {group.orderCount.toLocaleString()}
+                        </TableCell>
+                        <TableCell className="px-4 py-3" />
+                        <TableCell className="px-4 py-3" />
+                      </TableRow>
+                    )}
+                  </Fragment>
                 ))}
               </TableBody>
               <TableFooter className="bg-transparent">
