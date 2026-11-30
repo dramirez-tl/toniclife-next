@@ -9,6 +9,8 @@ import { DataTable, DataTablePagination } from '@/components/ui/DataTable';
 import type { DataTableColumn } from '@/components/ui/DataTable';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { useQueryFilters } from '@/hooks/useQueryFilters';
+import { BranchKindFilter } from '@/components/reports/BranchKindFilter';
+import { branchKindParam, branchKindSuffix, parseBranchKindFilter } from '@/lib/reports/branch-kind';
 import { useActiveBranches } from '@/hooks/useBranches';
 import { useSales, useSalesStats, useSale, useUpdateSalePaymentMethod } from '@/hooks/usePos';
 import { useAppSelector } from '@/store';
@@ -923,6 +925,7 @@ export default function VentasReportesPage() {
 function VentasReportesContent() {
   const { get, getNumber, setParams } = useQueryFilters({
     branch: 'all',
+    kind: 'all',
     terminal: 'all',
     status: 'all',
     paymentMethod: 'all',
@@ -944,6 +947,10 @@ function VentasReportesContent() {
   const [cancellingSale, setCancellingSale] = useState<Sale | null>(null);
 
   const selectedBranch = get('branch');
+  // CEDIS / CEDEAS (29-nov-2026): las sucursales propias depositan día con día y en los CEDEAS el
+  // dinero no llega al momento. Filtra el listado, los totales y el CSV.
+  const selectedKind = parseBranchKindFilter(get('kind'));
+  const branchKindApi = branchKindParam(selectedKind);
   const selectedStatus = get('status');
   const selectedPaymentMethod = get('paymentMethod');
   // Modo Stripe: cobros de la tienda en línea en lugar de ventas de caja.
@@ -998,6 +1005,7 @@ function VentasReportesContent() {
     try {
       const baseParams = {
         branchId: selectedBranch !== 'all' ? selectedBranch : undefined,
+        branchKind: branchKindApi,
         ...terminalFilter,
         status: selectedStatus !== 'all' ? (selectedStatus as PosSaleStatus) : undefined,
         paymentMethod: posPaymentMethod,
@@ -1024,7 +1032,7 @@ function VentasReportesContent() {
         toast.info('No hay ventas para exportar con los filtros actuales');
         return;
       }
-      const filename = `ventas_${dateFrom || 'inicio'}_${dateTo || 'hoy'}.csv`;
+      const filename = `ventas_${dateFrom || 'inicio'}_${dateTo || 'hoy'}${branchKindSuffix(selectedKind)}.csv`;
       downloadCsv(all, filename, (name) => branches.find(b => b.name === name)?.timezone || DEFAULT_TIMEZONE);
       toast.success(`${all.length} ventas exportadas`);
     } catch {
@@ -1033,7 +1041,7 @@ function VentasReportesContent() {
       setIsExporting(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedBranch, terminalFilter, selectedStatus, posPaymentMethod, selectedCustomerNumber, selectedSearch, dateFrom, dateTo]);
+  }, [selectedBranch, branchKindApi, selectedKind, terminalFilter, selectedStatus, posPaymentMethod, selectedCustomerNumber, selectedSearch, dateFrom, dateTo]);
 
   // En modo Stripe el mismo botón baja los cobros de Stripe (todos los del filtro, con su PaymentIntent).
   const handleExportStripeCsv = useCallback(async () => {
@@ -1088,6 +1096,7 @@ function VentasReportesContent() {
 
   const queryParams = useMemo<SaleQueryParams>(() => ({
     branchId: selectedBranch !== 'all' ? selectedBranch : undefined,
+    branchKind: branchKindApi,
     ...terminalFilter,
     status: selectedStatus !== 'all' ? (selectedStatus as PosSaleStatus) : undefined,
     paymentMethod: posPaymentMethod,
@@ -1099,7 +1108,7 @@ function VentasReportesContent() {
     limit: pageSize,
     sortBy: 'createdAt',
     sortOrder: 'desc',
-  }), [selectedBranch, terminalFilter, selectedStatus, posPaymentMethod, selectedCustomerNumber, selectedSearch, dateFrom, dateTo, currentPage, pageSize]);
+  }), [selectedBranch, branchKindApi, terminalFilter, selectedStatus, posPaymentMethod, selectedCustomerNumber, selectedSearch, dateFrom, dateTo, currentPage, pageSize]);
 
   // Stats server-side (dictamen 3.3.1): SUM/COUNT por moneda y estado con los
   // MISMOS filtros — antes se bajaban hasta 5000 filas y se sumaban en el
@@ -1108,13 +1117,14 @@ function VentasReportesContent() {
   // selector de terminales y la tabla "Ventas por terminal" de la sucursal.
   const breakdownParams = useMemo<SaleQueryParams>(() => ({
     branchId: selectedBranch !== 'all' ? selectedBranch : undefined,
+    branchKind: branchKindApi,
     status: selectedStatus !== 'all' ? (selectedStatus as PosSaleStatus) : undefined,
     paymentMethod: posPaymentMethod,
     customerNumber: selectedCustomerNumber || undefined,
     search: selectedSearch || undefined,
     fromDate: dateFrom || undefined,
     toDate: dateTo || undefined,
-  }), [selectedBranch, selectedStatus, posPaymentMethod, selectedCustomerNumber, selectedSearch, dateFrom, dateTo]);
+  }), [selectedBranch, branchKindApi, selectedStatus, posPaymentMethod, selectedCustomerNumber, selectedSearch, dateFrom, dateTo]);
   const statsQueryParams = useMemo<SaleQueryParams>(
     () => ({ ...breakdownParams, ...terminalFilter }),
     [breakdownParams, terminalFilter],
@@ -1488,6 +1498,15 @@ function VentasReportesContent() {
                 />
               </FilterField>
             </div>
+
+            {/* Los cobros de Stripe son de la tienda en línea: el tipo de sucursal solo aplica a las ventas de caja. */}
+            {!isStripe && (
+              <BranchKindFilter
+                value={selectedKind}
+                onChange={(value) => setParams({ kind: value, page: '1' })}
+                className="flex flex-wrap items-center gap-2"
+              />
+            )}
 
             {/* Fechas (opcionales: vacío = todas las ventas), cliente y exportación */}
             <div className="flex flex-col gap-3 lg:flex-row lg:items-end">

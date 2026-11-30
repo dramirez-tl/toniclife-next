@@ -348,6 +348,8 @@ export interface SaleQueryParams {
   sessionId?: string;
   cashRegisterId?: string;
   branchId?: string;
+  /** Reportes › Ventas: solo las ventas de CEDIS o de CEDEAS; sin valor = todas las sucursales. */
+  branchKind?: 'cedis' | 'cedea';
   customerId?: string;
   customerNumber?: string;
   sellerId?: string;
