@@ -29,6 +29,16 @@ describe('invalidateCartDerived (tras agregar, cambiar cantidad, quitar o vaciar
     expect(queryClient.getQueryState(pickup)?.isInvalidated).toBe(true);
   });
 
+  it('para recoger, cada sucursal tiene su propio resumen (el impuesto es el de la sucursal) y también se invalida', () => {
+    const { queryClient } = seeded();
+    const tulsa = cartKeys.checkoutSummary(ShippingMethod.PICKUP, undefined, 'us-uuid', undefined, 'suc-268');
+    const california = cartKeys.checkoutSummary(ShippingMethod.PICKUP, undefined, 'us-uuid', undefined, 'suc-218');
+    expect(tulsa).not.toEqual(california);
+    queryClient.setQueryData(tulsa, { total: '108.52' });
+    invalidateCartDerived(queryClient);
+    expect(queryClient.getQueryState(tulsa)?.isInvalidated).toBe(true);
+  });
+
   it('el carrito NO se invalida: la mutación ya dejó ahí la respuesta del API', () => {
     const { queryClient } = seeded();
     invalidateCartDerived(queryClient);

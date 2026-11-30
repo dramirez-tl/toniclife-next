@@ -14,11 +14,13 @@ export const cartKeys = {
     postalCode?: string,
     countryId?: string,
     state?: string,
+    /** Sucursal elegida para recoger: el impuesto del resumen depende de ella (Estados Unidos). */
+    pickupBranchId?: string,
   ) =>
     [
       ...cartKeys.checkout(),
       'summary',
-      { shippingMethod, postalCode, countryId, state },
+      { shippingMethod, postalCode, countryId, state, pickupBranchId },
     ] as const,
   /**
    * Direcciones guardadas. Con `userId`, las de ESA cuenta (nunca se muestran las de otra
