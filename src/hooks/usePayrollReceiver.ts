@@ -22,7 +22,8 @@ export function usePayrollReceiver(customerId: string | null | undefined, enable
 
 /**
  * Guardar. Refresca lo que depende de esos datos: el reporte de bonos (la
- * columna "Comprobante" deja de decir "Faltan datos") y los recibos de comisiones.
+ * columna "Comprobante" deja de decir "Faltan datos"), los recibos de comisiones
+ * y los del bono CEDEA (Tesorería › CEDEAS).
  */
 export function useUpdatePayrollReceiver() {
   const queryClient = useQueryClient();
@@ -33,6 +34,7 @@ export function useUpdatePayrollReceiver() {
       queryClient.setQueryData(payrollReceiverKeys.detail(customerId), data);
       void queryClient.invalidateQueries({ queryKey: ['reports', 'kit-bonuses'] });
       void queryClient.invalidateQueries({ queryKey: ['commission-receipts'] });
+      void queryClient.invalidateQueries({ queryKey: ['cedea', 'receipts'] });
     },
   });
 }

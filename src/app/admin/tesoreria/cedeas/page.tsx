@@ -7,8 +7,14 @@
 // contrato (mismas tasas que Tesorería aplica a las comisiones). El "ID" del
 // CEDEA es el número de distribuidor del dueño (contrato). Periodo =
 // commission_periods (selector común de Tesorería), nunca mes calendario.
+//
+// 30-nov-2026: columna «Pago y recibo». A los dueños con contrato ASIMILADOS
+// (pesos) se les timbra un recibo de nómina por el bono, como hacía el sistema
+// anterior: Tesorería registra lo que DEPOSITÓ (puede no ser lo que el sistema
+// calcula hoy), el servidor calcula el ISR de la tarifa y desde aquí se timbra.
+// Los datos que falten se completan en el mismo panel lateral de los bonos.
 
-import { Suspense, useState } from 'react';
+import { Suspense, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
   ArrowDownTrayIcon,
@@ -18,6 +24,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { Loader2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import {
@@ -42,7 +49,14 @@ import {
 import { PermissionGuard } from '@/components/auth';
 import { useQueryFilters } from '@/hooks/useQueryFilters';
 import { useTaxRegimes } from '@/hooks/useTreasury';
-import { useCedeaPayouts, useUpsertCedeaContract } from '@/hooks/useCedea';
+import {
+  useCedeaPayouts,
+  useCedeaReceipts,
+  useRevertCedeaPayment,
+  useStampCedeaReceipt,
+  useUpsertCedeaContract,
+} from '@/hooks/useCedea';
+import { cedeaReceiptApplies, cedeaReceiptsByBranch, cedeaStampLabel, cedeaStampResultMessage } from '@/lib/treasury/cedea-receipts';
 import { cedeaService } from '@/services/cedea.service';
 import { saveBlob } from '@/lib/download';
 import {
@@ -54,8 +68,13 @@ import {
   formatMoney,
   treasuryErrorMessage,
   useTreasuryPeriod,
+  useTreasuryPermissions,
 } from '@/components/admin/treasury';
-import type { CedeaBranchEarnings, CedeaCurrencyTotal } from '@/types/cedea';
+import { CedeaPaymentDialog } from '@/components/admin/treasury/CedeaPaymentDialog';
+import { CedeaReceiptCell } from '@/components/admin/treasury/CedeaReceiptCell';
+import { PayrollReceiverSheet, type PayrollReceiverStampContext } from '@/components/admin/treasury/PayrollReceiverSheet';
+import { formatDateOnly } from '@/components/admin/treasury/treasury-format';
+import type { CedeaBranchEarnings, CedeaCurrencyTotal, CedeaReceiptRow } from '@/types/cedea';
 
 function pct(rate: number): string {
   return `${(rate * 100).toLocaleString('es-MX', { maximumFractionDigits: 2 })} %`;
@@ -131,6 +150,99 @@ function CedeasContent() {
   const [exporting, setExporting] = useState(false);
   const [editing, setEditing] = useState<CedeaBranchEarnings | null>(null);
 
+  // ---- Pago y recibo de nómina del bono (contratos ASIMILADOS en pesos) ----
+  const { canValidate } = useTreasuryPermissions();
+  const periodNumber = data?.period.periodNumber ?? null;
+  const receipts = useCedeaReceipts(periodNumber, !!data);
+  const receiptsReady = receipts.data?.ready === true;
+  const byBranch = useMemo(() => cedeaReceiptsByBranch(receipts.data?.rows), [receipts.data]);
+  const stampMutation = useStampCedeaReceipt();
+  const revertMutation = useRevertCedeaPayment();
+  const [paying, setPaying] = useState<CedeaBranchEarnings | null>(null);
+  const [stampBranchId, setStampBranchId] = useState<string | null>(null);
+  const [sendEmail, setSendEmail] = useState(false);
+  const [revertBranchId, setRevertBranchId] = useState<string | null>(null);
+  const [revertReason, setRevertReason] = useState('');
+  const [fiscalBranchId, setFiscalBranchId] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  // El pago y su sucursal se toman SIEMPRE de los datos vigentes: tras guardar o
+  // timbrar se vuelven a pedir y cambian sus faltantes y su estatus.
+  const pick = (branchId: string | null): { branch: CedeaBranchEarnings; row: CedeaReceiptRow } | null => {
+    if (!branchId) return null;
+    const branch = data?.branches.find((b) => b.branchId === branchId) ?? null;
+    const row = byBranch.get(branchId) ?? null;
+    return branch && row ? { branch, row } : null;
+  };
+  const stampTarget = pick(stampBranchId);
+  const revertTarget = pick(revertBranchId);
+  const fiscalTarget = pick(fiscalBranchId);
+  const withReceipt = (data?.branches ?? []).filter(cedeaReceiptApplies);
+
+  const stampReceipt = async (branch: CedeaBranchEarnings, row: CedeaReceiptRow, email: boolean): Promise<boolean> => {
+    setBusyId(row.payment.id);
+    try {
+      const result = await stampMutation.mutateAsync({ paymentId: row.payment.id, sendEmail: email });
+      const message = cedeaStampResultMessage(result, branch.code);
+      toast[message.tone](message.text);
+      return message.tone === 'success';
+    } catch (err) {
+      toast.error(treasuryErrorMessage(err, `No se pudo timbrar el recibo del bono CEDEA ${branch.code}`));
+      return false;
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const submitStamp = async () => {
+    if (!stampTarget) return;
+    const { branch, row } = stampTarget;
+    setStampBranchId(null);
+    await stampReceipt(branch, row, sendEmail);
+  };
+
+  const submitRevert = async () => {
+    if (!revertTarget || revertReason.trim().length < 3) return;
+    try {
+      await revertMutation.mutateAsync({ paymentId: revertTarget.row.payment.id, reason: revertReason.trim() });
+      toast.success(`Registro revertido: el bono CEDEA ${revertTarget.branch.code} vuelve a quedar sin pago registrado.`);
+      setRevertBranchId(null);
+    } catch (err) {
+      toast.error(treasuryErrorMessage(err, 'No se pudo revertir el registro'));
+    }
+  };
+
+  const downloadReceipt = async (branch: CedeaBranchEarnings, row: CedeaReceiptRow, ext: 'pdf' | 'xml') => {
+    const v = row.voucher;
+    if (!v.invoiceId) return;
+    try {
+      await cedeaService.downloadReceiptFile(
+        v.invoiceId,
+        ext,
+        `NOMINA_BONO_CEDEA_${branch.code}_${(v.uuid ?? v.invoiceId).slice(0, 8)}.${ext}`,
+      );
+    } catch (err) {
+      toast.error(treasuryErrorMessage(err, `No se pudo descargar el ${ext.toUpperCase()}`));
+    }
+  };
+
+  const fiscalStamp: PayrollReceiverStampContext | null = fiscalTarget
+    ? {
+        canStamp:
+          canValidate && fiscalTarget.row.voucher.status !== 'stamped' && fiscalTarget.row.voucher.status !== 'in_progress',
+        label: cedeaStampLabel(fiscalTarget.row),
+        lastError: fiscalTarget.row.voucher.status === 'error' ? fiscalTarget.row.voucher.error : null,
+        facts: [
+          { label: 'Bono', value: `CEDEA ${fiscalTarget.branch.code} · ${data?.period.name ?? ''}`.trim() },
+          { label: 'Pagado el', value: formatDateOnly(fiscalTarget.row.payment.paidAt) },
+          { label: 'Subtotal', value: formatMoney(fiscalTarget.row.payment.subtotal, 'MXN') },
+          { label: 'ISR retenido', value: formatMoney(fiscalTarget.row.payment.isr, 'MXN') },
+          { label: 'Neto depositado', value: formatMoney(fiscalTarget.row.payment.total, 'MXN') },
+        ],
+        onStamp: () => stampReceipt(fiscalTarget.branch, fiscalTarget.row, false),
+      }
+    : null;
+
   const handleExport = async () => {
     setExporting(true);
     try {
@@ -204,6 +316,18 @@ function CedeasContent() {
             <span>{data.rule}</span>
           </div>
 
+          {withReceipt.length > 0 && receipts.data && !receiptsReady ? (
+            <div role="status" className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+              Para registrar pagos y timbrar el recibo del bono CEDEA falta aplicar la migración 224 en la base de datos.
+              Avisa a Sistemas.
+            </div>
+          ) : null}
+          {receipts.error ? (
+            <div role="alert" className="mb-4 rounded-lg border border-destructive/40 p-3 text-sm text-destructive">
+              {treasuryErrorMessage(receipts.error, 'No se pudieron cargar los pagos y recibos del bono CEDEA.')}
+            </div>
+          ) : null}
+
           <Card>
             <CardContent className="overflow-x-auto p-0">
               <Table>
@@ -219,13 +343,14 @@ function CedeasContent() {
                     <TableHead className="text-right">Retenciones</TableHead>
                     <TableHead className="text-right">Total a pagar</TableHead>
                     <TableHead>Moneda</TableHead>
+                    <TableHead title="Depósito registrado y recibo de nómina (solo contratos ASIMILADOS en pesos)">Pago y recibo</TableHead>
                     <TableHead className="text-right">Contrato</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {data.branches.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={11} className="text-center text-muted-foreground">
+                      <TableCell colSpan={12} className="text-center text-muted-foreground">
                         No hay sucursales CEDEA activas.
                       </TableCell>
                     </TableRow>
@@ -233,6 +358,7 @@ function CedeasContent() {
                     data.branches.map((b) => {
                       const inv = b.invoice;
                       const retained = inv ? inv.ivaWithholding + inv.isr + inv.resico : null;
+                      const receipt = byBranch.get(b.branchId) ?? null;
                       return (
                         <TableRow key={b.branchId}>
                           <TableCell>
@@ -283,6 +409,27 @@ function CedeasContent() {
                             {inv ? formatMoney(inv.total, b.currencyCode) : '—'}
                           </TableCell>
                           <TableCell className="text-sm">{b.currencyCode}</TableCell>
+                          <TableCell>
+                            <CedeaReceiptCell
+                              branch={b}
+                              row={receipt}
+                              ready={receiptsReady}
+                              periodClosed={data.period.isClosed}
+                              canValidate={canValidate}
+                              busy={!!receipt && busyId === receipt.payment.id}
+                              onRegister={() => setPaying(b)}
+                              onStamp={() => {
+                                setSendEmail(false);
+                                setStampBranchId(b.branchId);
+                              }}
+                              onComplete={() => setFiscalBranchId(b.branchId)}
+                              onRevert={() => {
+                                setRevertReason('');
+                                setRevertBranchId(b.branchId);
+                              }}
+                              onDownload={(ext) => (receipt ? void downloadReceipt(b, receipt, ext) : undefined)}
+                            />
+                          </TableCell>
                           <TableCell className="text-right">
                             <PermissionGuard permissions={TREASURY_VALIDATE_PERMISSIONS} fallback={<></>}>
                               <Button variant="ghost" size="sm" onClick={() => setEditing(b)} title="Capturar o editar el contrato">
@@ -307,6 +454,105 @@ function CedeasContent() {
           {editing ? <ContractForm key={editing.branchId} branch={editing} onDone={() => setEditing(null)} /> : null}
         </DialogContent>
       </Dialog>
+
+      <Dialog open={paying !== null} onOpenChange={(open) => (!open ? setPaying(null) : undefined)}>
+        <DialogContent className="sm:max-w-lg">
+          {paying && data ? (
+            <CedeaPaymentDialog key={paying.branchId} branch={paying} period={data.period} onDone={() => setPaying(null)} />
+          ) : null}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={stampTarget !== null} onOpenChange={(open) => (!open ? setStampBranchId(null) : undefined)}>
+        <DialogContent className="sm:max-w-md">
+          {stampTarget ? (
+            <>
+              <DialogHeader>
+                <DialogTitle>
+                  {cedeaStampLabel(stampTarget.row)} recibo · CEDEA {stampTarget.branch.code}
+                </DialogTitle>
+                <DialogDescription>
+                  Se emite el recibo de nómina del bono de {data?.period.name} a nombre del dueño
+                  {stampTarget.row.customerNumber ? ` (#${stampTarget.row.customerNumber})` : ''}: bono{' '}
+                  {formatMoney(stampTarget.row.payment.subtotal, 'MXN')}, ISR {formatMoney(stampTarget.row.payment.isr, 'MXN')},
+                  neto {formatMoney(stampTarget.row.payment.total, 'MXN')}, pagado el {formatDateOnly(stampTarget.row.payment.paidAt)}.
+                </DialogDescription>
+              </DialogHeader>
+              <label className="flex items-start gap-2 text-sm text-foreground">
+                <Checkbox
+                  checked={sendEmail}
+                  onCheckedChange={(v) => setSendEmail(v === true)}
+                  className="mt-0.5"
+                  aria-label="Enviar el recibo por correo"
+                />
+                <span>Enviar el PDF por correo al dueño al timbrar</span>
+              </label>
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setStampBranchId(null)}>
+                  Cancelar
+                </Button>
+                <Button type="button" onClick={() => void submitStamp()}>
+                  {cedeaStampLabel(stampTarget.row)}
+                </Button>
+              </DialogFooter>
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={revertTarget !== null} onOpenChange={(open) => (!open ? setRevertBranchId(null) : undefined)}>
+        <DialogContent className="sm:max-w-md">
+          {revertTarget ? (
+            <form
+              className="space-y-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void submitRevert();
+              }}
+            >
+              <DialogHeader>
+                <DialogTitle>Revertir el pago · CEDEA {revertTarget.branch.code}</DialogTitle>
+                <DialogDescription>
+                  Quita el registro del depósito de {formatMoney(revertTarget.row.payment.total, 'MXN')} del{' '}
+                  {formatDateOnly(revertTarget.row.payment.paidAt)}. No mueve dinero: sirve para corregir un importe o una fecha
+                  mal capturados y volver a registrarlo.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="space-y-1.5">
+                <Label htmlFor="cedea-revert-reason">Motivo</Label>
+                <Input
+                  id="cedea-revert-reason"
+                  value={revertReason}
+                  onChange={(e) => setRevertReason(e.target.value)}
+                  maxLength={300}
+                  autoFocus
+                  placeholder="Importe mal capturado"
+                />
+              </div>
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setRevertBranchId(null)} disabled={revertMutation.isPending}>
+                  Cancelar
+                </Button>
+                <Button type="submit" variant="destructive" disabled={revertReason.trim().length < 3 || revertMutation.isPending}>
+                  {revertMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden /> : null}
+                  Revertir registro
+                </Button>
+              </DialogFooter>
+            </form>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+
+      <PayrollReceiverSheet
+        customerId={fiscalTarget?.row.customerId ?? null}
+        customerNumber={fiscalTarget?.row.customerNumber}
+        customerName={fiscalTarget?.branch.contract?.customerName}
+        stamp={fiscalStamp}
+        readOnly={!canValidate}
+        onOpenChange={(open) => {
+          if (!open) setFiscalBranchId(null);
+        }}
+      />
     </div>
   );
 }

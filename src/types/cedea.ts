@@ -161,3 +161,111 @@ export interface CedeaEarningsQuery {
   periodId?: string;
   branchId?: string;
 }
+
+// ---------------------------------------------------------------------------
+// Recibo de nómina del bono CEDEA (API /reports/cedea/receipts, mig 224,
+// 30-nov-2026). Solo contratos ASIMILADOS en pesos: Tesorería registra lo que
+// depositó y timbra el recibo, igual que con los bonos de inscripción.
+// ---------------------------------------------------------------------------
+
+export type CedeaVoucherStatus = 'not_stamped' | 'in_progress' | 'error' | 'stamped' | 'cancelled';
+
+export interface CedeaReceiptPayment {
+  id: string;
+  /** YYYY-MM-DD del depósito */
+  paidAt: string;
+  reference: string | null;
+  notes: string | null;
+  /** Bono depositado antes de ISR */
+  subtotal: number;
+  isr: number;
+  /** Neto depositado */
+  total: number;
+  /** Lo que calculaba el sistema al registrar (referencia) */
+  calculatedSubtotal: number | null;
+}
+
+export interface CedeaReceiptVoucher {
+  status: CedeaVoucherStatus;
+  invoiceId: string | null;
+  uuid: string | null;
+  folio: string | null;
+  stampedAt: string | null;
+  /** Último rechazo del SAT o del PAC */
+  error: string | null;
+  /** Datos del dueño que faltan para timbrar (vacío = listo) */
+  issues: string[];
+}
+
+/** Una CEDEA con pago registrado en el periodo. */
+export interface CedeaReceiptRow {
+  branchId: string;
+  branchCode: string;
+  /** Dueño al que se le registró el pago */
+  customerId: string;
+  customerNumber: string | null;
+  payment: CedeaReceiptPayment;
+  voucher: CedeaReceiptVoucher;
+}
+
+export interface CedeaReceiptsList {
+  /** false = falta aplicar la migración 224 */
+  ready: boolean;
+  period: CedeaPeriod & { id: string };
+  rows: CedeaReceiptRow[];
+}
+
+export type CedeaPaymentStatus =
+  | 'ok'
+  | 'no_contract'
+  | 'not_asimilados'
+  | 'not_mxn'
+  | 'period_open'
+  | 'already_registered'
+  | 'no_amount'
+  | 'no_calculated'
+  | 'amount_too_high'
+  | 'no_tariff'
+  | 'bad_date';
+
+export interface CedeaPaymentInput {
+  periodNumber: number;
+  branchId: string;
+  /** Bono DEPOSITADO antes de ISR */
+  subtotal: number;
+  /** YYYY-MM-DD */
+  paidAt: string;
+  reference?: string;
+  notes?: string;
+  /** true = registra; omitido = solo vista previa (ISR y neto) */
+  apply?: boolean;
+}
+
+export interface CedeaPaymentResult {
+  applied: boolean;
+  status: CedeaPaymentStatus;
+  message: string | null;
+  period: { periodNumber: number; name: string };
+  branch: { id: string; code: string; name: string };
+  owner: { customerId: string; customerNumber: string | null } | null;
+  regimeCode: string | null;
+  /** Bono que calcula hoy el sistema con las ventas de caja */
+  calculatedSubtotal: number;
+  /** El mismo bono contando los pedidos en línea */
+  calculatedWithOnline: number;
+  subtotal: number;
+  isr: number;
+  total: number;
+  /** subtotal − calculatedSubtotal */
+  difference: number;
+  paymentId: string | null;
+}
+
+export interface CedeaReceiptStampResult {
+  invoiceId: string;
+  /** stamped | sent | error | stamping… */
+  status: string;
+  uuid: string | null;
+  folio: string | null;
+  error: string | null;
+}
