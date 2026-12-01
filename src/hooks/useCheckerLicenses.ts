@@ -53,3 +53,13 @@ export const useUnbindCheckerLicense = () => {
     onSuccess: invalidate,
   });
 };
+
+/** Enciende o apaga el reconocimiento de rostro de un checador. */
+export const useSetCheckerLicenseFaceRecognition = () => {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) =>
+      checkerLicensesService.setFaceRecognition(id, enabled),
+    onSuccess: invalidate,
+  });
+};

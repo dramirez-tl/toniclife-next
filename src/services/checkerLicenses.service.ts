@@ -39,6 +39,14 @@ class CheckerLicensesService {
     const response = await api.patch<PosLicense>(`/checker-licenses/${id}/unbind`);
     return response.data;
   }
+
+  /**
+   * Enciende o apaga el reconocimiento de rostro (Amazon Rekognition) de ESE checador. El
+   * checador se entera en su siguiente señal (menos de un minuto), sin cerrarlo.
+   */
+  async setFaceRecognition(id: string, enabled: boolean): Promise<void> {
+    await api.patch(`/checker-licenses/${id}/face-recognition`, { enabled });
+  }
 }
 
 export const checkerLicensesService = new CheckerLicensesService();
