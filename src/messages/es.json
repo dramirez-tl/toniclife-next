@@ -1606,6 +1606,8 @@
         "maxRankBody": "No hay un rango superior. Mantén tus números cada periodo para conservarlo.",
         "projectedRank": "Con tus números de hoy alcanzarías: {rank}",
         "projectedRankHint": "Se confirma al cierre del periodo",
+        "rankRefreshNote": "Tu rango se actualiza cada 4 horas: la próxima actualización empieza a las {time} y puede tardar unos minutos. Queda definitivo al cierre del periodo.",
+        "rankRefreshPill": "Con tus números de hoy subes a {rank}. Se verá reflejado en la actualización de las {time}.",
         "notCalculatedHint": "Este periodo aún no se ha calculado; mientras tanto se muestra tu rango base.",
         "reachableNow": "¡Alcanzable!",
         "youAreHere": "Estás aquí",

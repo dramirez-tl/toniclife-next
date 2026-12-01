@@ -3,6 +3,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
+import { formatRankRefreshTime, nextRankRefresh } from '@/lib/rank-refresh';
 import {
   ChartBarIcon,
   UsersIcon,
@@ -618,6 +619,12 @@ export default function DistribuidorDashboard() {
     roadmapData.projectedRank.rankNumber > roadmapData.currentRank.rankNumber
       ? roadmapData.projectedRank
       : null;
+  // El rango guardado del periodo en curso solo cambia en el estimado del servidor (cada 4 horas):
+  // a quien ya cumple sus misiones se le dice a qué hora lo verá, para que no crea que no contó.
+  const rankRefreshTime =
+    projectedRank && roadmapData && !roadmapData.period.isClosed
+      ? formatRankRefreshTime(nextRankRefresh(new Date(), roadmapData.period.endDate), numLocale)
+      : null;
   // Cada misión declara su unidad para que el "te faltan" use la misma copy
   // que RankRoadmap en Comisiones (pts vs calificados, con plural correcto).
   const missions = nextRank
@@ -727,6 +734,11 @@ export default function DistribuidorDashboard() {
                         <span className="inline-flex items-center gap-1 mt-1 text-xs font-medium text-amber-100 bg-amber-400/25 px-2 py-0.5 rounded-full">
                           {isPastShown ? t('hero.notQualifiedPast') : t('hero.inProgress')}
                         </span>
+                      )}
+                      {projectedRank && rankRefreshTime && (
+                        <p className="mt-1.5 max-w-xs text-xs font-medium leading-snug text-emerald-100">
+                          {tr('rankRefreshPill', { rank: projectedRank.name, time: rankRefreshTime })}
+                        </p>
                       )}
                     </div>
                   </div>
@@ -869,6 +881,11 @@ export default function DistribuidorDashboard() {
                       <p className="mt-3 flex items-start gap-1.5 text-xs font-medium text-emerald-100">
                         <SparklesIcon className="mt-0.5 h-4 w-4 shrink-0 text-emerald-200" />
                         <span>{tr('projectedRank', { rank: projectedRank.name })}</span>
+                      </p>
+                    )}
+                    {rankRefreshTime && (
+                      <p className="mt-1.5 text-xs leading-snug text-white/80">
+                        {tr('rankRefreshNote', { time: rankRefreshTime })}
                       </p>
                     )}
 
