@@ -116,3 +116,16 @@ export const useSetPosLicenseAttendance = () => {
     },
   });
 };
+
+/** Reconocimiento de rostro en el Checador de UNA caja (solo super_admin). */
+export const useSetPosLicenseFaceRecognition = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) =>
+      posLicensesService.setFaceRecognition(id, enabled),
+    onSuccess: (license) => {
+      queryClient.invalidateQueries({ queryKey: posLicensesKeys.all });
+      queryClient.invalidateQueries({ queryKey: posLicensesKeys.byBranch(license.branchId) });
+    },
+  });
+};

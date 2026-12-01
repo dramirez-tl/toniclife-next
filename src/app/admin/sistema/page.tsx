@@ -52,6 +52,7 @@ import {
   useSetPosLicenseRelease,
   useSetPosLicenseInvoicing,
   useSetPosLicenseAttendance,
+  useSetPosLicenseFaceRecognition,
 } from '@/hooks/usePosLicenses';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { Switch } from '@/components/ui/switch';
@@ -524,6 +525,8 @@ function PosLicenseReleaseList({ globalEnabled }: { globalEnabled: boolean }) {
   const setRelease = useSetPosLicenseRelease();
   const setInvoicing = useSetPosLicenseInvoicing();
   const setAttendance = useSetPosLicenseAttendance();
+  const setFaceRecognition = useSetPosLicenseFaceRecognition();
+  const [pendingFaceId, setPendingFaceId] = useState<string | null>(null);
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [pendingInvoicingId, setPendingInvoicingId] = useState<string | null>(
     null,
@@ -611,6 +614,25 @@ function PosLicenseReleaseList({ globalEnabled }: { globalEnabled: boolean }) {
     );
   };
 
+  // Reconocimiento de rostro en el Checador de la caja (POS 2.5.0 en adelante):
+  // caja por caja, apagado por omisión, igual que en los checadores de tableta.
+  const handleToggleFace = (lic: PosLicense, enabled: boolean) => {
+    setPendingFaceId(lic.id);
+    setFaceRecognition.mutate(
+      { id: lic.id, enabled },
+      {
+        onSuccess: () =>
+          toast.success(
+            enabled
+              ? `${lic.branchName ?? lic.licenseKey}: el Checador reconoce por el rostro — se aplica en el siguiente latido (≤60 s)`
+              : `${lic.branchName ?? lic.licenseKey}: reconocimiento de rostro apagado (se checa con número)`,
+          ),
+        onError: (err) => apiError(err, 'No se pudo cambiar el reconocimiento de rostro'),
+        onSettled: () => setPendingFaceId(null),
+      },
+    );
+  };
+
   return (
     <>
       <div className="space-y-2 border-t pt-4">
@@ -624,7 +646,9 @@ function PosLicenseReleaseList({ globalEnabled }: { globalEnabled: boolean }) {
               Ideal para pilotos: instala en todas y prueba en las que elijas. En
               cada terminal puedes prender el <strong>Checador</strong> de
               asistencia (botón en el POS, se aplica en el siguiente latido, ≤60
-              s).
+              s) y, con el Checador prendido, su <strong>Rostro</strong>: la caja
+              reconoce a quien checa por su rostro y solo pide número si no lo
+              reconoce (necesita el POS 2.5.0 o posterior).
             </p>
             <p className="text-xs text-muted-foreground">
               <strong>Facturación en v2 apagada por defecto</strong>: el sistema
@@ -686,6 +710,9 @@ function PosLicenseReleaseList({ globalEnabled }: { globalEnabled: boolean }) {
                     {lic.attendanceEnabled && (
                       <Badge variant="info">Checador</Badge>
                     )}
+                    {lic.attendanceEnabled && lic.faceRecognitionEnabled && (
+                      <Badge variant="info">Rostro</Badge>
+                    )}
                   </div>
                   <div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
                     <span className="font-mono">{lic.licenseKey}</span>
@@ -705,6 +732,23 @@ function PosLicenseReleaseList({ globalEnabled }: { globalEnabled: boolean }) {
                       disabled={pendingAttendanceId === lic.id}
                       onCheckedChange={(v) => handleToggleAttendance(lic, v)}
                       aria-label={`Checador de ${lic.branchName ?? lic.licenseKey}`}
+                    />
+                  </div>
+                  {/* Rostro: solo tiene sentido con el Checador prendido. */}
+                  <div
+                    className="mr-2 flex items-center gap-2 border-r pr-4"
+                    title={
+                      lic.attendanceEnabled
+                        ? 'El Checador de esta caja reconoce por el rostro; si no reconoce, pide número'
+                        : 'Prende primero el Checador de esta caja'
+                    }
+                  >
+                    <span className="text-xs text-muted-foreground">Rostro</span>
+                    <Switch
+                      checked={(lic.attendanceEnabled && lic.faceRecognitionEnabled) ?? false}
+                      disabled={!lic.attendanceEnabled || pendingFaceId === lic.id}
+                      onCheckedChange={(v) => handleToggleFace(lic, v)}
+                      aria-label={`Reconocimiento de rostro de ${lic.branchName ?? lic.licenseKey}`}
                     />
                   </div>
                   {/* Facturación en v2 por terminal: visible SIEMPRE (no solo en
