@@ -22,7 +22,7 @@ import type {
   CreateCashMovementInput,
   CashMovementQueryParams,
 } from '@/types/pos';
-import type { PaymentChangesQuery } from '@/types/payment-changes';
+import type { PaymentChangesQuery, PaymentPart } from '@/types/payment-changes';
 
 // ================================
 // QUERY KEYS
@@ -46,7 +46,8 @@ export const posKeys = {
   saleList: (params?: SaleQueryParams) => [...posKeys.sales(), 'list', params] as const,
   saleDetail: (id: string) => [...posKeys.sales(), 'detail', id] as const,
   // Corrección del método de pago: revisión previa e historial.
-  paymentPreview: (id: string, method: string) => [...posKeys.all, 'payment-preview', id, method] as const,
+  paymentPreview: (id: string, method: string, payments?: string) =>
+    [...posKeys.all, 'payment-preview', id, method, payments ?? ''] as const,
   paymentChanges: () => [...posKeys.all, 'payment-changes'] as const,
   paymentChangeList: (query?: PaymentChangesQuery) => [...posKeys.paymentChanges(), query] as const,
   saleSummary: (branchId: string, date?: string) => [...posKeys.sales(), 'summary', branchId, date] as const,
@@ -269,8 +270,18 @@ export const useUpdateSalePaymentMethod = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ id, paymentMethod, reason }: { id: string; paymentMethod: string; reason: string }) =>
-      posService.updateSalePaymentMethod(id, paymentMethod, reason),
+    mutationFn: ({
+      id,
+      paymentMethod,
+      reason,
+      payments,
+    }: {
+      id: string;
+      paymentMethod: string;
+      reason: string;
+      /** "Mixto": el reparto de cobros (forma de pago + importe). */
+      payments?: PaymentPart[];
+    }) => posService.updateSalePaymentMethod(id, paymentMethod, reason, payments),
     onSuccess: (_, { id }) => {
       queryClient.invalidateQueries({ queryKey: posKeys.sales() });
       queryClient.invalidateQueries({ queryKey: posKeys.saleDetail(id) });
@@ -288,10 +299,10 @@ export const useUpdateSalePaymentMethod = () => {
  * pide al elegir un método distinto al actual; siempre fresco: la venta pudo
  * facturarse mientras el diálogo estaba abierto.
  */
-export const useSalePaymentPreview = (id: string, paymentMethod: string, enabled = true) =>
+export const useSalePaymentPreview = (id: string, paymentMethod: string, enabled = true, payments?: string) =>
   useQuery({
-    queryKey: posKeys.paymentPreview(id, paymentMethod),
-    queryFn: () => posService.previewSalePaymentMethod(id, paymentMethod),
+    queryKey: posKeys.paymentPreview(id, paymentMethod, payments),
+    queryFn: () => posService.previewSalePaymentMethod(id, paymentMethod, payments),
     enabled: enabled && !!id && !!paymentMethod,
     staleTime: 0,
     gcTime: 0,

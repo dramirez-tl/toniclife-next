@@ -6,6 +6,7 @@ import type { PilotLiveResponse } from '@/types/pilotLive';
 import type {
   PaymentBulkResult,
   PaymentChangePreview,
+  PaymentPart,
   PaymentChangesList,
   PaymentChangesQuery,
 } from '@/types/payment-changes';
@@ -245,15 +246,29 @@ class PosService {
    * Corrige el método de pago de una venta. Motivo obligatorio (mig 222): queda en el historial y avisa a
    * Sistemas y Contabilidad. Permiso pos:payment_method o administración / Contabilidad.
    */
-  async updateSalePaymentMethod(id: string, paymentMethod: string, reason: string): Promise<Sale> {
-    const response = await api.patch<Sale>(`/pos/sales/${id}/payment-method`, { paymentMethod, reason });
+  async updateSalePaymentMethod(
+    id: string,
+    paymentMethod: string,
+    reason: string,
+    /** "Mixto": los cobros con que debe quedar la venta (forma de pago + importe, suman lo cobrado). */
+    payments?: PaymentPart[],
+  ): Promise<Sale> {
+    const response = await api.patch<Sale>(`/pos/sales/${id}/payment-method`, {
+      paymentMethod,
+      reason,
+      ...(payments && payments.length > 0 ? { payments } : {}),
+    });
     return response.data;
   }
 
-  /** Qué pasaría al corregir el método (no cambia nada): permitido o no, efectos, factura y correcciones anteriores. */
-  async previewSalePaymentMethod(id: string, paymentMethod: string): Promise<PaymentChangePreview> {
+  /**
+   * Qué pasaría al corregir el método (no cambia nada): permitido o no, efectos, factura y correcciones anteriores.
+   * `payments` = el reparto de "Mixto" ("card:600.00,cash:424.50"); con `mixed` y sin reparto contesta los cobros
+   * actuales y lo cobrado.
+   */
+  async previewSalePaymentMethod(id: string, paymentMethod: string, payments?: string): Promise<PaymentChangePreview> {
     const response = await api.get<PaymentChangePreview>(`/pos/sales/${id}/payment-method/preview`, {
-      params: { paymentMethod },
+      params: { paymentMethod, ...(payments ? { payments } : {}) },
     });
     return response.data;
   }

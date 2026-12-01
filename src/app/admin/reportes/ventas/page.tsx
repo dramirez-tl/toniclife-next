@@ -19,7 +19,8 @@ import { apiErrorMessage } from '@/lib/branches/branch-cash-register';
 import { EditPaymentModal, PAYMENT_METHOD_OPTIONS } from '@/components/admin/pos/EditPaymentModal';
 import { PaymentChangesDialog } from '@/components/admin/pos/PaymentChangesDialog';
 import { CancelSaleDialog } from '@/components/admin/pos/CancelSaleDialog';
-import { canCorrectPaymentMethod } from '@/lib/pos/payment-changes';
+import { canCorrectPaymentMethod, describeParts } from '@/lib/pos/payment-changes';
+import type { PaymentPart } from '@/types/payment-changes';
 import { canCancelSales, saleCanBeCancelled } from '@/lib/pos/cancel-sale';
 import type { Sale, SaleEnrollment, SaleItem, SaleQueryParams, PosSaleStatus, PosPaymentMethod } from '@/types/pos';
 import { posService } from '@/services/pos.service';
@@ -1064,10 +1065,10 @@ function VentasReportesContent() {
   }, [selectedBranch, selectedCustomerNumber, selectedSearch, dateFrom, dateTo]);
 
   const handleEditPaymentConfirm = useCallback(
-    (paymentMethod: string, reason: string) => {
+    (paymentMethod: string, reason: string, payments?: PaymentPart[]) => {
       if (!editingSale) return;
       updatePaymentMethod(
-        { id: editingSale.id, paymentMethod, reason },
+        { id: editingSale.id, paymentMethod, reason, payments },
         {
           onSuccess: (updated) => {
             // El API devuelve la venta ya guardada: en pago mixto solo define el
@@ -1075,9 +1076,11 @@ function VentasReportesContent() {
             const applied = (updated as unknown as { paymentMethod?: string } | undefined)?.paymentMethod ?? paymentMethod;
             const label = PAYMENT_LABELS[paymentMethod] ?? paymentMethod;
             toast.success(
-              applied === 'mixed' && paymentMethod !== 'mixed'
-                ? `Componente "Por definir" definido como "${label}"; la venta sigue como pago mixto`
-                : `Método de pago actualizado a "${PAYMENT_LABELS[applied] ?? applied}"`,
+              payments && payments.length > 0
+                ? `Cobros de la venta actualizados: ${describeParts(payments, (m) => PAYMENT_LABELS[m] ?? m)}`
+                : applied === 'mixed' && paymentMethod !== 'mixed'
+                  ? `Componente "Por definir" definido como "${label}"; la venta sigue como pago mixto`
+                  : `Método de pago actualizado a "${PAYMENT_LABELS[applied] ?? applied}"`,
             );
             setEditingSale(null);
           },

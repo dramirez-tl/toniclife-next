@@ -12,6 +12,17 @@ export type PaymentFiscalState =
   | 'pending_replace'
   | 'done';
 
+/** Un cobro de la venta: forma de pago + importe. */
+export interface PaymentPart {
+  method: string;
+  amount: number;
+}
+
+/** Un cobro con su etiqueta, como lo regresa el API. */
+export interface PaymentPartLabelled extends PaymentPart {
+  label: string;
+}
+
 export interface PaymentChange {
   id: string;
   saleId: string;
@@ -22,6 +33,9 @@ export interface PaymentChange {
   previousLabel: string;
   newMethod: string;
   newLabel: string;
+  /** Los cobros de la venta antes y después del cambio. */
+  previousPayments?: PaymentPartLabelled[];
+  newPayments?: PaymentPartLabelled[];
   reason: string;
   /** Usuario que hizo el cambio. */
   changedBy: string | null;
@@ -41,8 +55,12 @@ export interface PaymentChangePreview {
   /** Día local de la venta (YYYY-MM-DD). */
   saleDate: string;
   currentMethod: string | null;
-  currentPayments: { method: string; label: string; amount: number }[];
+  currentPayments: PaymentPartLabelled[];
+  /** Lo cobrado en la venta: lo que debe sumar un reparto ("Mixto"). */
+  paidTotal?: number;
   targetMethod: string;
+  /** "Mixto": el reparto que se revisó (vacío si es un solo método). */
+  targetPayments?: PaymentPartLabelled[];
   headerMethodAfter: string;
   allowed: boolean;
   blockCode: string | null;
