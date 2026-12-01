@@ -29,6 +29,7 @@ import {
 import { RankMedal } from '@/components/distributor/RankMedal';
 import { useRankRoadmap } from '@/hooks/useDistributor';
 import { localeLanguage } from '@/i18n/config';
+import { formatRankRefreshTime, nextRankRefresh } from '@/lib/rank-refresh';
 import { cn } from '@/lib/utils';
 import type {
   RankRoadmapLeg,
@@ -292,6 +293,8 @@ interface RoadmapHeaderProps {
 
 function RoadmapHeader({ data, target, fmt, t }: RoadmapHeaderProps) {
   const { period, currentRank, projectedRank } = data;
+  // Hora de la siguiente actualización del rango, en el idioma de la cuenta.
+  const numLocale = localeLanguage(useLocale()) === 'en' ? 'en-US' : 'es-MX';
   const overallPct = target
     ? Math.round(
         (safePct(target.personal.percent) +
@@ -403,7 +406,9 @@ function RoadmapHeader({ data, target, fmt, t }: RoadmapHeaderProps) {
                 {t('projectedRank', { rank: projectedRank.name })}
               </p>
               {!period.isClosed && (
-                <p className="text-xs text-emerald-100/80">{t('projectedRankHint')}</p>
+                <p className="text-xs text-emerald-100/80">
+                  {t('rankRefreshNote', { time: formatRankRefreshTime(nextRankRefresh(new Date(), period.endDate), numLocale) })}
+                </p>
               )}
             </div>
           </div>
