@@ -3,6 +3,7 @@
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ordersService } from '@/services/orders.service';
+import type { RegisterOrderManualPaymentInput } from '@/types/order-manual-payment';
 import type {
   Order,
   OrderQueryParams,
@@ -150,6 +151,36 @@ export function useUpdateShipping() {
   return useMutation({
     mutationFn: ({ id, dto }: { id: string; dto: UpdateShippingDto }) =>
       ordersService.updateShipping(id, dto),
+    onSuccess: (_, { id }) => {
+      queryClient.invalidateQueries({ queryKey: ['orders'] });
+      queryClient.invalidateQueries({ queryKey: ['orders', 'admin', id] });
+    },
+  });
+}
+
+/**
+ * «Registrar pago» de un pedido en línea: si se puede, con qué formas de pago y qué pasaría. Solo se pide
+ * para pedidos pendientes; sin reintentos (un servidor sin la función contesta 404 y el botón no se ofrece)
+ * y siempre fresco: consulta a Stripe cómo va el pago que el cliente dejó a medias.
+ */
+export function useOrderManualPaymentState(id: string | null, enabled = true) {
+  return useQuery({
+    queryKey: ['orders', 'admin', id, 'manual-payment'],
+    queryFn: () => ordersService.getManualPaymentState(id!),
+    enabled: enabled && !!id,
+    retry: false,
+    staleTime: 0,
+    gcTime: 0,
+  });
+}
+
+/** Registra el pago recibido por fuera y confirma el pedido. */
+export function useRegisterOrderManualPayment() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, dto }: { id: string; dto: RegisterOrderManualPaymentInput }) =>
+      ordersService.registerManualPayment(id, dto),
     onSuccess: (_, { id }) => {
       queryClient.invalidateQueries({ queryKey: ['orders'] });
       queryClient.invalidateQueries({ queryKey: ['orders', 'admin', id] });
