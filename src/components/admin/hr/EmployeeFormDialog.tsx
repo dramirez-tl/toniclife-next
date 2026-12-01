@@ -478,8 +478,9 @@ function EmployeeForm({
               />
               <p className="text-[11px] text-muted-foreground">
                 El número con el que checaba en el sistema anterior: también puede checar con él.
-                No se puede repetir: ni en otro expediente ni con el número de nómina o de
-                empleado de otra persona.
+                No se puede repetir en otro expediente ni ser el número de empleado de otra
+                persona. Si es igual al número de nómina de alguien más, en el checador ese
+                número es de quien lo tiene aquí.
               </p>
             </div>
           </section>

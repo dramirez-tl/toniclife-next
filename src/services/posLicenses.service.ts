@@ -70,6 +70,14 @@ class PosLicensesService {
     });
     return response.data;
   }
+
+  /** Enciende/apaga el reconocimiento de rostro en el Checador de una caja. */
+  async setFaceRecognition(id: string, enabled: boolean): Promise<PosLicense> {
+    const response = await api.patch<PosLicense>(`/pos-licenses/${id}/face-recognition`, {
+      enabled,
+    });
+    return response.data;
+  }
 }
 
 export const posLicensesService = new PosLicensesService();
