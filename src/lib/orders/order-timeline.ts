@@ -150,6 +150,10 @@ export function paymentFacts(payment: OrderTimelinePayment, options: DateOptions
       );
     }
   }
+  // Pago registrado a mano (transferencia, terminal de la sucursal, efectivo): su referencia.
+  if (payment.kind === 'other') {
+    add('Referencia', payment.reference, { copy: payment.reference ?? undefined, mono: true });
+  }
   add('Pagado', formatTimelineDate(payment.paidAt, options));
   if (payment.attempts > 1) add('Intentos de pago', String(payment.attempts));
   add('Cobro en Stripe', shortId(payment.gatewayId), { copy: payment.gatewayId ?? undefined, mono: true });

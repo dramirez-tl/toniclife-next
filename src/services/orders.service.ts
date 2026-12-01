@@ -4,6 +4,11 @@
 import api from '@/lib/api';
 import type { OrderTimeline } from '@/types/order-timeline';
 import type {
+  OrderManualPaymentResult,
+  OrderManualPaymentState,
+  RegisterOrderManualPaymentInput,
+} from '@/types/order-manual-payment';
+import type {
   Order,
   OrderQueryParams,
   OrderListResponse,
@@ -158,6 +163,21 @@ class OrdersService {
 
   async cancel(id: string, dto: CancelOrderDto): Promise<Order> {
     const response = await api.patch<Order>(`/orders/${id}/cancel`, dto);
+    return response.data;
+  }
+
+  /**
+   * ¿Se puede registrar a mano el pago de este pedido? (el cliente no terminó su pago con tarjeta y pagó por
+   * fuera). Dice el total, las formas de pago, cómo va el pago en Stripe y qué pasaría. No cambia nada.
+   */
+  async getManualPaymentState(id: string): Promise<OrderManualPaymentState> {
+    const response = await api.get<OrderManualPaymentState>(`/orders/${id}/manual-payment`);
+    return response.data;
+  }
+
+  /** Registra el pago recibido por fuera y confirma el pedido igual que el pago en línea. */
+  async registerManualPayment(id: string, dto: RegisterOrderManualPaymentInput): Promise<OrderManualPaymentResult> {
+    const response = await api.post<OrderManualPaymentResult>(`/orders/${id}/manual-payment`, dto);
     return response.data;
   }
 }
