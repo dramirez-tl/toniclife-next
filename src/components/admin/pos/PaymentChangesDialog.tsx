@@ -13,7 +13,7 @@ import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { usePaymentChanges } from '@/hooks/usePos';
 import { apiErrorMessage } from '@/lib/api-error';
-import { FISCAL_STATE_CLASS } from '@/lib/pos/payment-changes';
+import { FISCAL_STATE_CLASS, paymentChangeSummary } from '@/lib/pos/payment-changes';
 
 const PAGE_SIZE = 25;
 
@@ -91,9 +91,7 @@ function Body() {
                     <p className="font-medium text-[#3E667D]">{c.saleNumber}</p>
                     {c.branchName && <p className="text-xs text-gray-500">{c.branchName}</p>}
                   </td>
-                  <td className="py-2 pr-3 whitespace-nowrap text-gray-900">
-                    {c.previousLabel} → {c.newLabel}
-                  </td>
+                  <td className="max-w-[300px] py-2 pr-3 text-gray-900">{paymentChangeSummary(c)}</td>
                   <td className="py-2 pr-3 text-gray-700">
                     <p>{c.changedBy ?? '—'}</p>
                     <p className="text-xs text-gray-500">{when(c.createdAt)}</p>

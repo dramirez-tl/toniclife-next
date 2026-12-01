@@ -227,9 +227,9 @@ export function GlobalPaymentGroups({
       hint="Al guardar, el ticket entra al grupo de la forma de pago elegida."
       isPending={updatePayment.isPending}
       onClose={() => setDefining(null)}
-      onConfirm={(paymentMethod, reason) =>
+      onConfirm={(paymentMethod, reason, payments) =>
         updatePayment.mutate(
-          { id: defining.id, paymentMethod, reason },
+          { id: defining.id, paymentMethod, reason, payments },
           {
             onSuccess: () => {
               toast.success(`${defining.folio}: cobro definido; ya aparece en su forma de pago`);
