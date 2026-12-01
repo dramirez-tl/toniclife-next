@@ -114,3 +114,28 @@ export function sortCheckerLicenses<T extends Pick<PosLicense, 'status' | 'lastS
       collator.compare(a.label ?? '', b.label ?? ''),
   );
 }
+
+// ---------------------------------------------------------------
+// Reconocimiento de rostro por checador (interruptor «Rostro»)
+// ---------------------------------------------------------------
+
+/**
+ * ¿Se puede encender o apagar el rostro de esa licencia? Una cancelada ya no
+ * checa: no tiene interruptor. Una sin activar sí (queda lista para cuando se
+ * active en una tableta).
+ */
+export const checkerFaceSwitchable = (license: Pick<PosLicense, 'status'>): boolean => license.status !== 'revoked';
+
+/** Lo que se le dice a quien movió el interruptor. */
+export function checkerFaceToast(name: string, enabled: boolean): string {
+  return enabled
+    ? `${name}: reconoce por el rostro. La tableta se entera sola en menos de un minuto.`
+    : `${name}: rostro apagado. Se checa con número o credencial.`;
+}
+
+/** Explicación corta del interruptor (título al pasar el cursor). */
+export function checkerFaceHelp(enabled: boolean): string {
+  return enabled
+    ? 'Encendido: al tomar la foto intenta reconocer a la persona; si no la reconoce, pide número o credencial.'
+    : 'Apagado: siempre pide número o credencial. Enciéndelo para reconocer por el rostro.';
+}

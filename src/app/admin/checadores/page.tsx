@@ -31,6 +31,7 @@ import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
+import { Switch } from '@/components/ui/switch';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn, confirmAction } from '@/lib/utils';
 import { useActiveBranches } from '@/hooks/useBranches';
@@ -38,6 +39,7 @@ import {
   useCheckerLicenses,
   useCreateCheckerLicense,
   useRevokeCheckerLicense,
+  useSetCheckerLicenseFaceRecognition,
   useUnbindCheckerLicense,
   useUpdateCheckerLicense,
 } from '@/hooks/useCheckerLicenses';
@@ -45,6 +47,9 @@ import {
   CHECKER_STATE_LABEL,
   checkerAppVersion,
   checkerDeviceLabel,
+  checkerFaceHelp,
+  checkerFaceSwitchable,
+  checkerFaceToast,
   checkerLastSeenText,
   checkerLicenseState,
   checkerLicenseSummary,
@@ -78,6 +83,9 @@ export default function CheckerLicensesPage() {
   const updateLicense = useUpdateCheckerLicense();
   const revokeLicense = useRevokeCheckerLicense();
   const unbindLicense = useUnbindCheckerLicense();
+  const setFace = useSetCheckerLicenseFaceRecognition();
+  /** El checador cuyo interruptor «Rostro» se está guardando (uno a la vez). */
+  const [pendingFaceId, setPendingFaceId] = useState<string | null>(null);
 
   // "Hace 2 min" y "sin señal" dependen de la hora: se recalculan cada medio minuto.
   const [now, setNow] = useState(() => Date.now());
@@ -160,6 +168,19 @@ export default function CheckerLicensesPage() {
       toast.error(apiMessage(err, 'No se pudo liberar la licencia.'));
     }
   };
+  /** Enciende o apaga el reconocimiento de rostro de ese checador. */
+  const toggleFace = async (license: PosLicense, enabled: boolean) => {
+    if (pendingFaceId) return;
+    setPendingFaceId(license.id);
+    try {
+      await setFace.mutateAsync({ id: license.id, enabled });
+      toast.success(checkerFaceToast(license.label || license.licenseKey, enabled));
+    } catch (err) {
+      toast.error(apiMessage(err, 'No se pudo cambiar el reconocimiento de rostro.'));
+    } finally {
+      setPendingFaceId(null);
+    }
+  };
   const cancel = async (license: PosLicense) => {
     const name = license.label || license.licenseKey;
     if (!(await confirmAction(`¿Cancelar la licencia de "${name}"? El checador se cerrará en un minuto y esta clave ya no servirá.`))) return;
@@ -220,6 +241,29 @@ export default function CheckerLicensesPage() {
           <Badge variant="outline" className={cn('font-medium', STATE_CLASS[state])}>
             {CHECKER_STATE_LABEL[state]}
           </Badge>
+        );
+      },
+    },
+    {
+      // Reconocimiento de rostro (Amazon Rekognition), checador por checador. Diego, 1-dic-2026:
+      // "dejarme una opción para yo habilitarla o desactivarla desde esta pantalla".
+      key: 'face',
+      header: 'Rostro',
+      render: (l) => {
+        if (!checkerFaceSwitchable(l)) return <span className="text-sm text-muted-foreground">—</span>;
+        const on = l.faceRecognitionEnabled === true;
+        return (
+          <div className="flex items-center gap-2" title={checkerFaceHelp(on)}>
+            <Switch
+              checked={on}
+              disabled={pendingFaceId !== null}
+              onCheckedChange={(v) => void toggleFace(l, v)}
+              aria-label={`Reconocimiento de rostro de ${l.label || l.licenseKey}`}
+            />
+            <span className={cn('text-xs', on ? 'font-medium text-emerald-700' : 'text-muted-foreground')}>
+              {pendingFaceId === l.id ? 'Guardando…' : on ? 'Encendido' : 'Apagado'}
+            </span>
+          </div>
         );
       },
     },

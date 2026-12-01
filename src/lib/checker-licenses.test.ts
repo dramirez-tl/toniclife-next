@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   checkerAppVersion,
   checkerDeviceLabel,
+  checkerFaceHelp,
+  checkerFaceSwitchable,
+  checkerFaceToast,
   checkerLastSeenText,
   checkerLicenseState,
   checkerLicenseSummary,
@@ -60,5 +63,25 @@ describe('licencias de checadores', () => {
     expect(checkerLicenseSummary(list, NOW)).toEqual({ total: 4, online: 1, silent: 1, unused: 1, revoked: 1 });
     expect(sortCheckerLicenses(list, NOW).map((l) => l.label)).toEqual(['Comedor', 'Recepción', 'Nueva', 'Vieja']);
     expect(checkerLicenseSummary(undefined, NOW).total).toBe(0);
+  });
+});
+
+describe('interruptor «Rostro» de un checador', () => {
+  it('lo tienen las licencias activas y las que aún no se activan; una cancelada no', () => {
+    expect(checkerFaceSwitchable({ status: 'active' })).toBe(true);
+    expect(checkerFaceSwitchable({ status: 'inactive' })).toBe(true);
+    expect(checkerFaceSwitchable({ status: 'revoked' })).toBe(false);
+  });
+
+  it('el aviso dice qué quedó y que la tableta se entera sola', () => {
+    expect(checkerFaceToast('Recepción', true)).toBe(
+      'Recepción: reconoce por el rostro. La tableta se entera sola en menos de un minuto.',
+    );
+    expect(checkerFaceToast('Recepción', false)).toBe('Recepción: rostro apagado. Se checa con número o credencial.');
+  });
+
+  it('la ayuda explica las dos posiciones', () => {
+    expect(checkerFaceHelp(true)).toMatch(/intenta reconocer/);
+    expect(checkerFaceHelp(false)).toMatch(/siempre pide número o credencial/);
   });
 });
