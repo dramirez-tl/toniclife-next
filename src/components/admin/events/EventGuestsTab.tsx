@@ -2,8 +2,9 @@
 
 // EventGuestsTab - Lista de invitados de un evento privado: resumen, filtros,
 // tabla paginada, alta / edición / baja de un invitado, baja de varios, carga
-// masiva (Excel o lista pegada), descarga de la lista en Excel y envío de las
-// invitaciones (correo y/o WhatsApp) con el estado de cada una.
+// masiva (Excel o lista pegada), descarga de la lista en Excel, envío de las
+// invitaciones (correo y/o WhatsApp) con el estado de cada una y, en cada
+// renglón, la invitación de esa persona en PDF para compartirla por aparte.
 //
 // Quitar no borra: el invitado queda fuera de la lista y se puede regresar
 // desde "Ver los quitados".
@@ -14,6 +15,7 @@ import {
   ArrowDownTrayIcon,
   ArrowUpTrayIcon,
   ArrowUturnLeftIcon,
+  DocumentArrowDownIcon,
   ExclamationTriangleIcon,
   MagnifyingGlassIcon,
   PaperAirplaneIcon,
@@ -41,7 +43,7 @@ import { eventGuestsService } from '@/services/event-guests.service';
 import { saveBlob } from '@/lib/download';
 import { eventErrorMessage } from '@/lib/events/format';
 import { capacityNote, formatGuestPhone, guestFlagLabel } from '@/lib/events/guests';
-import { INVITATION_STATUS_LABEL } from '@/lib/events/invitations';
+import { INVITATION_STATUS_LABEL, invitationPdfBlock, invitationPdfFilename } from '@/lib/events/invitations';
 import type { EventDto } from '@/types/events';
 import {
   GUEST_FLAG_HELP,
@@ -120,6 +122,9 @@ export function EventGuestsTab({ event }: { event: EventDto }) {
   const [toRemove, setToRemove] = useState<EventGuestDto | null>(null);
   const [bulkConfirm, setBulkConfirm] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  /** El invitado cuya invitación en PDF se está generando (uno a la vez). */
+  const [pdfFor, setPdfFor] = useState<string | null>(null);
+  const pdfBlock = invitationPdfBlock(event.status);
 
   const query = useMemo<EventGuestsQuery>(
     () => ({
@@ -219,6 +224,20 @@ export function EventGuestsTab({ event }: { event: EventDto }) {
       toast.success(`${g.fullName} regresó a la lista`);
     } catch (e) {
       toast.error(eventErrorMessage(e, 'No se pudo regresar al invitado.'));
+    }
+  };
+
+  /** Descarga la invitación de ESE invitado en PDF (membretada, con su QR). */
+  const handlePdf = async (g: EventGuestDto) => {
+    if (pdfFor) return;
+    setPdfFor(g.id);
+    try {
+      const file = await eventGuestsService.invitationPdf(event.id, g.id);
+      saveBlob(file.blob, file.filename ?? invitationPdfFilename(event.name, g.fullName), 'application/pdf');
+    } catch (e) {
+      toast.error(eventErrorMessage(e, 'No se pudo descargar la invitación.'));
+    } finally {
+      setPdfFor(null);
     }
   };
 
@@ -373,6 +392,18 @@ export function EventGuestsTab({ event }: { event: EventDto }) {
           </Button>
         ) : (
           <div className="flex justify-end gap-1">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => handlePdf(g)}
+              disabled={pdfBlock !== null || pdfFor !== null}
+              title={pdfBlock ?? 'Descargar su invitación en PDF (membretada, con su código QR) para compartirla'}
+              aria-label={`Descargar la invitación de ${g.fullName} en PDF`}
+            >
+              <DocumentArrowDownIcon className="mr-1 h-4 w-4" />
+              {pdfFor === g.id ? 'Generando…' : 'PDF'}
+            </Button>
             <Button type="button" variant="outline" size="sm" onClick={() => setEditing(g)}>
               <PencilSquareIcon className="mr-1 h-4 w-4" />
               Editar

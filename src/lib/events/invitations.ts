@@ -161,3 +161,34 @@ export function ticketStateLabel(
       return 'Vigente';
   }
 }
+
+// ---------------------------------------------------------------
+// PDF de la invitación de un invitado (para compartirla por aparte)
+// ---------------------------------------------------------------
+
+/**
+ * Por qué todavía no se puede descargar el PDF de una invitación (null = sí se
+ * puede). Es la misma regla del servidor: el código solo sirve con el evento
+ * activado; ya cerrado se sigue pudiendo descargar.
+ */
+export function invitationPdfBlock(status: string | null | undefined): string | null {
+  if (status === 'draft') return 'Activa el evento para descargar las invitaciones.';
+  if (status === 'cancelled') return 'El evento está cancelado: sus invitaciones ya no sirven.';
+  return null;
+}
+
+/**
+ * Nombre del archivo cuando el servidor no lo propone:
+ * "Invitacion-Elevate-2026-Maria-Lopez.pdf" (sin acentos, espacios ni símbolos).
+ */
+export function invitationPdfFilename(eventName: string, guestName: string): string {
+  const slug = (text: string, max: number): string =>
+    (text ?? '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^A-Za-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, max)
+      .replace(/-+$/g, '');
+  return `${['Invitacion', slug(eventName, 40), slug(guestName, 60)].filter(Boolean).join('-')}.pdf`;
+}

@@ -1,6 +1,7 @@
 // event-guests.service.ts - Lista de invitados de un evento privado.
 // Backend: /events/:id/guests (lista, alta, edición, baja, carga masiva, Excel).
 import api from '@/lib/api';
+import { filenameFromDisposition, withReadableBlobError } from '@/lib/download';
 import type {
   AddEventGuestInput,
   BulkGuestsResult,
@@ -77,6 +78,23 @@ class EventGuestsService {
       responseType: 'blob',
     });
     return data;
+  }
+
+  /**
+   * La invitación de UN invitado en PDF (membretada, con su nombre, su ID si lo
+   * tiene y su código QR) para compartirla por aparte. Solo descarga: no manda
+   * nada ni marca la invitación como enviada. `filename` es el que propone el
+   * servidor (null si no vino). Un rechazo llega con su motivo ya legible.
+   */
+  async invitationPdf(eventId: string, guestId: string): Promise<{ blob: Blob; filename: string | null }> {
+    try {
+      const res = await api.get<Blob>(`/events/${eventId}/guests/invitations/${guestId}/pdf`, {
+        responseType: 'blob',
+      });
+      return { blob: res.data, filename: filenameFromDisposition(res.headers?.['content-disposition']) };
+    } catch (err) {
+      throw await withReadableBlobError(err);
+    }
   }
 }
 

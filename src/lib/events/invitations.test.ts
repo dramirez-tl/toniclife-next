@@ -3,6 +3,8 @@ import {
   addBatch,
   chunkIds,
   emptyProgress,
+  invitationPdfBlock,
+  invitationPdfFilename,
   invitationTokenFromPath,
   progressPercent,
   resultSummary,
@@ -157,5 +159,26 @@ describe('boleto', () => {
     expect(ticketStateLabel('used', t)).toBe('Ya ingresó');
     expect(ticketStateLabel('void', t)).toBe('Ya no vigente');
     expect(ticketStateLabel('cancelled', t)).toBe('Evento cancelado');
+  });
+});
+
+describe('PDF de la invitación de un invitado', () => {
+  it('solo se bloquea con el evento en borrador o cancelado; ya cerrado se sigue pudiendo descargar', () => {
+    expect(invitationPdfBlock('active')).toBeNull();
+    expect(invitationPdfBlock('closed')).toBeNull();
+    expect(invitationPdfBlock('draft')).toMatch(/Activa el evento/);
+    expect(invitationPdfBlock('cancelled')).toMatch(/cancelado/);
+    expect(invitationPdfBlock(undefined)).toBeNull();
+  });
+
+  it('el nombre del archivo va sin acentos, espacios ni símbolos (igual que el del servidor)', () => {
+    // Nombres inventados para la prueba.
+    expect(invitationPdfFilename('Elevate 2026', 'María Fernanda Núñez Peña')).toBe(
+      'Invitacion-Elevate-2026-Maria-Fernanda-Nunez-Pena.pdf',
+    );
+    expect(invitationPdfFilename('Evento "X" / 2026', '  ')).toBe('Invitacion-Evento-X-2026.pdf');
+    const long = invitationPdfFilename('E', 'A '.repeat(200));
+    expect(long.length).toBeLessThanOrEqual(80);
+    expect(long).toMatch(/[A-Za-z0-9]\.pdf$/);
   });
 });
