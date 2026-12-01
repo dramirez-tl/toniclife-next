@@ -2,9 +2,13 @@
 
 // OrderPaymentCard - Tarjeta "Pago" de la ficha del pedido (17-nov-2026): con qué se pagó
 // (tarjeta u OXXO, los dos por Stripe), en qué estado está y sus fechas. Con OXXO: cuándo se
-// generó la ficha, su referencia, cuándo vence y la liga para verla. Solo lectura: no cobra ni
-// cambia nada del pago. Datos de GET /orders/:id/timeline.
+// generó la ficha, su referencia, cuándo vence y la liga para verla. Datos de GET /orders/:id/timeline.
+//
+// «Registrar pago» (Diego, 30-nov-2026): en un pedido pendiente cuyo cliente no terminó su pago con
+// tarjeta y pagó por fuera, quien tiene el permiso registra ese pago y el pedido queda confirmado
+// (RegisterPaymentDialog). El botón solo aparece si el servidor dice que el usuario puede.
 
+import { useState } from 'react';
 import { toast } from 'sonner';
 import {
   ArrowTopRightOnSquareIcon,
@@ -12,8 +16,12 @@ import {
   ClipboardDocumentIcon,
   CreditCardIcon,
 } from '@heroicons/react/24/outline';
+import { Button } from '@/components/ui/button';
+import { useOrderManualPaymentState } from '@/hooks/useOrders';
+import { showRegisterPayment } from '@/lib/orders/order-manual-payment';
 import { paymentBadgeClass, paymentFacts, timelineMoney } from '@/lib/orders/order-timeline';
 import type { OrderTimelinePayment } from '@/types/order-timeline';
+import { RegisterPaymentDialog } from './RegisterPaymentDialog';
 
 async function copyText(text: string) {
   try {
@@ -24,7 +32,18 @@ async function copyText(text: string) {
   }
 }
 
-export function OrderPaymentCard({ payment }: { payment: OrderTimelinePayment }) {
+interface OrderPaymentCardProps {
+  payment: OrderTimelinePayment;
+  /** Con el pedido y su estatus se ofrece «Registrar pago» en los pendientes. */
+  orderId?: string;
+  orderStatus?: string;
+}
+
+export function OrderPaymentCard({ payment, orderId, orderStatus }: OrderPaymentCardProps) {
+  const [registering, setRegistering] = useState(false);
+  const pending = orderStatus === 'pending' && !!orderId;
+  const manual = useOrderManualPaymentState(orderId ?? null, pending);
+  const canRegister = pending && showRegisterPayment(orderStatus, manual.data);
   const Icon = payment.kind === 'oxxo' ? BanknotesIcon : CreditCardIcon;
   const amount = timelineMoney(payment.amount, payment.currencyCode);
   const facts = paymentFacts(payment);
@@ -92,6 +111,22 @@ export function OrderPaymentCard({ payment }: { payment: OrderTimelinePayment })
       )}
       {payment.state === 'none' && (
         <p className="mt-3 text-xs text-gray-500">Este pedido no tiene un pago registrado en el sistema.</p>
+      )}
+
+      {canRegister && manual.data && (
+        <div className="mt-4 border-t border-gray-100 pt-4">
+          <Button type="button" variant="outline" className="w-full" onClick={() => setRegistering(true)}>
+            <BanknotesIcon className="mr-2 h-4 w-4" />
+            Registrar pago
+          </Button>
+          <p className="mt-2 text-xs text-gray-500">
+            Si el cliente no terminó su pago con tarjeta y pagó por transferencia, en la terminal de la sucursal o
+            en efectivo.
+          </p>
+        </div>
+      )}
+      {registering && orderId && manual.data && (
+        <RegisterPaymentDialog orderId={orderId} state={manual.data} onClose={() => setRegistering(false)} />
       )}
     </div>
   );

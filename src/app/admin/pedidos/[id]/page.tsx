@@ -635,7 +635,9 @@ export default function OrderDetailAdminPage() {
             </div>
 
             {/* Pago: método (tarjeta u OXXO), estado, ficha y fechas */}
-            {timeline && <OrderPaymentCard payment={timeline.payment} />}
+            {timeline && (
+              <OrderPaymentCard payment={timeline.payment} orderId={order.id} orderStatus={order.status} />
+            )}
 
             {/* Entrega de almacén (pos_sale_deliveries con order_id, mig 176) */}
             <OrderDeliveryCard
