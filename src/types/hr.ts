@@ -928,6 +928,112 @@ export interface AttendanceDayQuery {
   search?: string;
 }
 
+// --- Calendario del mes de un colaborador (pestaña Asistencia del expediente) ---
+
+/**
+ * Estado de un día en el calendario. A los del resumen del día se suman:
+ * - in_progress: hoy, ya checó y aún no registra la salida.
+ * - pending: hoy, le toca trabajar y todavía no checa.
+ * - vacation / holiday / rest: sin checadas por vacaciones aprobadas, día
+ *   festivo o descanso de su horario (ninguno es falta).
+ * - none: nada que calificar (ver `noneReason`).
+ */
+export type AttendanceCalendarStatus =
+  | AttendanceDayStatus
+  | 'in_progress'
+  | 'pending'
+  | 'vacation'
+  | 'holiday'
+  | 'rest'
+  | 'none';
+
+/**
+ * Por qué un día no se califica: aún no llega, está fuera de su relación
+ * laboral, es anterior a su primera checada en el sistema (o posterior a la
+ * última, si ya no está activo) o no tiene horario asignado.
+ */
+export type AttendanceCalendarNoneReason =
+  | 'future'
+  | 'not_employed'
+  | 'before_tracking'
+  | 'after_tracking'
+  | 'no_schedule';
+
+export interface AttendanceCalendarDay {
+  /** 'YYYY-MM-DD'. */
+  date: string;
+  /** 1 = lunes … 7 = domingo. */
+  isoWeekday: number;
+  status: AttendanceCalendarStatus;
+  noneReason: AttendanceCalendarNoneReason | null;
+  /** ¿Le tocaba trabajar según su horario? null sin horario activo. */
+  workDay: boolean | null;
+  holidayName: string | null;
+  onVacation: boolean;
+  vacationRequestNumber: string | null;
+  eventsCount: number;
+  /** Sucursal donde cerró el día. */
+  branchName: string | null;
+  /** 'HH:MM' locales. */
+  checkInTime: string | null;
+  breakOutTime: string | null;
+  breakInTime: string | null;
+  checkOutTime: string | null;
+  breakMinutes: number | null;
+  hoursWorked: number | null;
+  openShift: boolean;
+  /** Horario DE ESE DÍA (ya con su excepción); null si no aplica. */
+  expectedCheckIn: string | null;
+  expectedCheckOut: string | null;
+  scheduleBreakMinutes: number | null;
+  scheduleDayOverride: boolean;
+  lateMinutes: number | null;
+  breakExcessMinutes: number | null;
+  earlyLeaveMinutes: number | null;
+}
+
+export interface AttendanceCalendarSummary {
+  /** Días con al menos una checada. */
+  attended: number;
+  onTime: number;
+  late: number;
+  /** Días ya pasados sin entrada o sin salida. */
+  incomplete: number;
+  /** Días con checadas que no se pueden calificar por falta de horario. */
+  noSchedule: number;
+  absent: number;
+  /** Días de vacaciones aprobadas en el mes. */
+  vacation: number;
+  /** Minutos de retardo del mes (ya descontada la tolerancia). */
+  lateMinutes: number;
+}
+
+export interface AttendanceCalendarSchedule {
+  code: string;
+  name: string | null;
+  checkIn: string;
+  checkOut: string;
+  workDays: number[];
+  lateToleranceMinutes: number;
+  /** false = horario desactivado: no genera faltas ni descansos. */
+  active: boolean;
+}
+
+export interface AttendanceMonthCalendar {
+  employeeId: string;
+  schedule: AttendanceCalendarSchedule | null;
+  /** 'YYYY-MM'. */
+  month: string;
+  from: string;
+  to: string;
+  /** Hoy en hora Centro, según el servidor. */
+  today: string;
+  /** Desde qué día se le cuentan faltas (su primera checada); null = nunca ha checado. */
+  trackedSince: string | null;
+  days: AttendanceCalendarDay[];
+  summary: AttendanceCalendarSummary;
+}
+
 /** Captura manual de RRHH (requiere permiso hr:manage). */
 export interface ManualAttendanceInput {
   employeeId: string;
