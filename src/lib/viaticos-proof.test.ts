@@ -4,6 +4,7 @@ import {
   generalFiles,
   groupItemsByDay,
   parseAmount,
+  proofProgressLabel,
   proofTotals,
   submitWarnings,
   type ProofItem,
@@ -135,5 +136,35 @@ describe('comprobación de viáticos (caja chica)', () => {
       extra: null,
     });
     expect(submitWarnings(exacto, 0, money)).toEqual([]);
+  });
+});
+
+describe('proofProgressLabel — el avance en el listado', () => {
+  const progress = (itemsCount: number, itemsWithFiles: number, itemsWithAmount: number, filesCount: number) => ({
+    itemsCount,
+    itemsWithFiles,
+    itemsWithAmount,
+    filesCount,
+  });
+
+  it('sin avance (o sin dato del servidor) no dice nada', () => {
+    expect(proofProgressLabel(null)).toBe('');
+    expect(proofProgressLabel(undefined)).toBe('');
+    expect(proofProgressLabel(progress(2, 0, 0, 0))).toBe('');
+  });
+
+  it('dice cuántos gastos llevan comprobante', () => {
+    expect(proofProgressLabel(progress(2, 1, 1, 2))).toBe('Avance: 1 de 2 gastos con comprobante');
+    expect(proofProgressLabel(progress(1, 1, 1, 1))).toBe('Avance: 1 de 1 gasto con comprobante');
+    expect(proofProgressLabel(progress(7, 7, 7, 15))).toBe('Avance: 7 de 7 gastos con comprobante');
+  });
+
+  it('capturó lo gastado pero aún no sube nada: ya hay avance, con 0 comprobantes', () => {
+    expect(proofProgressLabel(progress(3, 0, 2, 0))).toBe('Avance: 0 de 3 gastos con comprobante');
+  });
+
+  it('solicitud sin detalle por día: cuenta los comprobantes generales', () => {
+    expect(proofProgressLabel(progress(0, 0, 0, 1))).toBe('Avance: 1 comprobante subido');
+    expect(proofProgressLabel(progress(0, 0, 0, 4))).toBe('Avance: 4 comprobantes subidos');
   });
 });

@@ -97,6 +97,18 @@ export const VIATICO_STATUS_VARIANTS: Record<
   cancelled: 'outline',
 };
 
+/** Cuánto lleva la comprobación de una solicitud aunque todavía no se envíe. */
+export interface ViaticoProofProgress {
+  /** Gastos de la solicitud (concepto + día). */
+  itemsCount: number;
+  /** Gastos que ya tienen al menos un recibo o una factura. */
+  itemsWithFiles: number;
+  /** Gastos con lo gastado ya capturado. */
+  itemsWithAmount: number;
+  /** Recibos y facturas subidos (sin la ficha de devolución). */
+  filesCount: number;
+}
+
 export interface Viatico {
   id: string;
   folio: string;
@@ -134,6 +146,8 @@ export interface Viatico {
   /** Gastos no previstos en la solicitud, incluidos en el total comprobado (mig 199). */
   proofExtraAmount?: number | null;
   proofNotes?: string | null;
+  /** Avance de la comprobación mientras está por comprobar (mig 199); null sin la migración. */
+  proofProgress?: ViaticoProofProgress | null;
   proofSubmittedAt?: string | null;
   proofReviewedByName?: string | null;
   proofReviewedAt?: string | null;
@@ -245,4 +259,6 @@ export interface SaveViaticoItemProofsDto {
   items?: ViaticoItemProofInput[];
   /** Gastos no previstos. undefined = no cambiar; null = borrar. */
   extraAmount?: number | null;
+  /** Borrador de las notas para Contabilidad. undefined = no cambiar; null = borrar. */
+  notes?: string | null;
 }

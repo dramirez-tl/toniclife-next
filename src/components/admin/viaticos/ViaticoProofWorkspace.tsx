@@ -10,6 +10,9 @@
 //
 // - Solicitante (aprobada o regresada): captura, sube y envía → "Comprobada".
 //   Lo gastado se guarda al salir de cada campo: se puede armar por partes.
+//   La pantalla lo dice arriba y «Guardar y seguir después» asegura lo que esté
+//   en pantalla (también las notas) y regresa al listado sin enviar nada
+//   (pedido de Sistemas, 2-dic-2026: "ir avanzando con los comprobantes").
 // - Contabilidad (comprobada, no la propia): revisa gasto por gasto y valida o
 //   regresa con motivo.
 // - Lo que no cabe en un gasto (una factura que ampara varios, gastos no
@@ -18,6 +21,7 @@
 //   anterior: comprobantes generales y el total tecleado.
 
 import { useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { Loader2 } from 'lucide-react';
 import {
@@ -301,6 +305,8 @@ export function ViaticoProofWorkspace({ viatico: v, canApprove }: { viatico: Via
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [savingDraft, setSavingDraft] = useState(false);
+  const router = useRouter();
 
   const upload = useUploadViaticoFiles();
   const remove = useDeleteViaticoFile();
@@ -458,6 +464,51 @@ export function ViaticoProofWorkspace({ viatico: v, canApprove }: { viatico: Via
     }
   };
 
+  // ---- Avance: guardar y seguir después --------------------------------------
+  // Los archivos se guardan al subirlos y lo gastado al salir de cada campo.
+  // Las notas para Contabilidad antes solo se guardaban al ENVIAR.
+  const saveNotesDraft = async () => {
+    if (!editable || !itemProofEnabled) return;
+    const next = notes.trim();
+    if (next === (v.proofNotes ?? '').trim()) return;
+    try {
+      await saveProofs.mutateAsync({ id: v.id, dto: { notes: next || null } });
+    } catch (e) {
+      toast.error(errorMessage(e, 'No se guardaron las notas para Contabilidad.'));
+    }
+  };
+
+  /** Asegura TODO lo que está en pantalla y regresa al listado; no envía nada. */
+  const saveDraft = async () => {
+    setSavingDraft(true);
+    try {
+      if (itemProofEnabled) {
+        await saveProofs.mutateAsync({
+          id: v.id,
+          dto: {
+            ...(perItem
+              ? {
+                  items: items.map((it) => ({
+                    itemId: it.id,
+                    spentAmount: parseAmount(amounts[it.id]),
+                    note: (itemNotes[it.id] ?? '').trim() || null,
+                  })),
+                  extraAmount: parseAmount(extra),
+                }
+              : {}),
+            notes: notes.trim() || null,
+          },
+        });
+      }
+      toast.success(`Avance de ${v.folio} guardado. Sigue abierta: todavía no se envía a Contabilidad.`);
+      router.push('/admin/viaticos');
+    } catch (e) {
+      toast.error(errorMessage(e, 'No se pudo guardar el avance.'));
+    } finally {
+      setSavingDraft(false);
+    }
+  };
+
   // ---- Enviar / revisar -------------------------------------------------------
 
   const sendProof = async () => {
@@ -570,6 +621,16 @@ export function ViaticoProofWorkspace({ viatico: v, canApprove }: { viatico: Via
       ) : (
         shownBalance != null &&
         (perItem || submitted || legacyTotal != null) && <BalanceNote balance={shownBalance} mine={v.isMine} />
+      )}
+
+      {editable && proofEnabled && (
+        <Alert className="border-sky-200 bg-sky-50 text-sky-900">
+          <AlertDescription>
+            <strong>Puedes ir avanzando poco a poco.</strong> Lo que subes y capturas se guarda solo: sube lo que ya
+            tengas, cierra cuando quieras y vuelve después por lo que falte. Contabilidad no recibe nada hasta que des
+            clic en «Enviar comprobación».
+          </AlertDescription>
+        </Alert>
       )}
 
       {returned && (
@@ -823,6 +884,7 @@ export function ViaticoProofWorkspace({ viatico: v, canApprove }: { viatico: Via
               rows={2}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
+              onBlur={() => void saveNotesDraft()}
               maxLength={2000}
               className="mt-1.5"
             />
@@ -837,10 +899,26 @@ export function ViaticoProofWorkspace({ viatico: v, canApprove }: { viatico: Via
                 </span>
               )}
             </p>
-            <Button type="button" onClick={() => void sendProof()} disabled={sending || upload.isPending}>
-              {sending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Enviar comprobación
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void saveDraft()}
+                disabled={sending || savingDraft || upload.isPending}
+                title="Guarda lo que llevas y regresa al listado. La comprobación sigue abierta."
+              >
+                {savingDraft && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Guardar y seguir después
+              </Button>
+              <Button
+                type="button"
+                onClick={() => void sendProof()}
+                disabled={sending || savingDraft || upload.isPending}
+              >
+                {sending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Enviar comprobación
+              </Button>
+            </div>
           </div>
         </>
       )}
