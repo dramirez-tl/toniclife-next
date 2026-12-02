@@ -40,6 +40,11 @@ import {
 } from '@/components/ui/dialog';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
+import {
+  NO_SCHEDULE_TIMEZONE_LABEL,
+  SCHEDULE_TIMEZONES,
+  scheduleTimezoneLabel,
+} from '@/lib/attendance/timezones';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { confirmAction } from '@/lib/utils';
 import { useBranches } from '@/hooks/useBranches';
@@ -119,6 +124,9 @@ export default function HorariosPage() {
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold">{s.name}</p>
             <p className="font-mono text-xs text-muted-foreground">{s.code}</p>
+            {s.timezone && (
+              <p className="text-[11px] text-muted-foreground">Zona: {scheduleTimezoneLabel(s.timezone)}</p>
+            )}
             {overrides.length > 0 && (
               <p className="text-[11px] text-muted-foreground">
                 Excepciones:{' '}
@@ -357,6 +365,8 @@ interface ScheduleForm {
   /** Excepciones por día ISO; solo puede haber de días laborables. */
   dayOverrides: Record<number, DayOverrideForm>;
   branchId: string;
+  /** '' = la de la sucursal donde se checa. */
+  timezone: string;
   isActive: boolean;
 }
 
@@ -386,6 +396,7 @@ function WorkScheduleDialog({
     workDays: schedule?.workDays ?? [1, 2, 3, 4, 5, 6],
     dayOverrides: initialDayOverrides(schedule),
     branchId: schedule?.branchId ?? '',
+    timezone: schedule?.timezone ?? '',
     isActive: schedule?.isActive ?? true,
   }));
 
@@ -551,6 +562,8 @@ function WorkScheduleDialog({
       // las excepciones que hubiera.
       dayOverrides,
       branchId: form.branchId || null,
+      // null = la hora de la sucursal donde se checa.
+      timezone: form.timezone || null,
     };
 
     try {
@@ -851,6 +864,26 @@ function WorkScheduleDialog({
               allValue=""
               placeholder="Buscar sucursal"
             />
+          </div>
+
+          <div className="grid gap-1.5">
+            <Label className="text-xs" htmlFor="horario-zona">
+              Zona horaria de este horario
+            </Label>
+            <SearchableSelect
+              id="horario-zona"
+              options={SCHEDULE_TIMEZONES.map((z) => ({ value: z.zone, label: z.label }))}
+              value={form.timezone}
+              onChange={(v) => set('timezone', v)}
+              allLabel={NO_SCHEDULE_TIMEZONE_LABEL}
+              allValue=""
+              placeholder="Buscar zona"
+            />
+            <p className="text-[11px] text-muted-foreground">
+              Elígela cuando quienes llevan este horario trabajan en otra hora que la del checador (por ejemplo
+              Ensenada o Cancún): la entrada, la salida, los retardos y las faltas se miden con la hora de esa zona.
+              Si no eliges ninguna, se usa la hora de la sucursal donde se checa.
+            </p>
           </div>
 
           {isEdit && (

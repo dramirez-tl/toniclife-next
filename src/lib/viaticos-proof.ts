@@ -5,7 +5,7 @@
 // sus recibos y facturas, y autorizado − gastado = SOBRANTE (se devuelve con
 // ficha) o, si sale negativo, lo que se gastó de más.
 
-import type { ViaticoFile, ViaticoFileKind, ViaticoItem } from '@/types/viaticos';
+import type { ViaticoFile, ViaticoFileKind, ViaticoItem, ViaticoProofProgress } from '@/types/viaticos';
 
 export const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -140,4 +140,20 @@ export function submitWarnings(t: ProofTotals, refundFiles: number, money: (n: n
     out.push(`Te sobran ${money(t.balance)} y no subiste la ficha de devolución.`);
   }
   return out;
+}
+
+/**
+ * Renglón del listado para una solicitud por comprobar que ya tiene avance:
+ * «Avance: 1 de 2 gastos con comprobante». '' si todavía no se sube ni se
+ * captura nada (o el servidor aún no manda el avance).
+ */
+export function proofProgressLabel(progress: ViaticoProofProgress | null | undefined): string {
+  if (!progress) return '';
+  if (progress.filesCount === 0 && progress.itemsWithAmount === 0) return '';
+  if (progress.itemsCount > 0) {
+    const noun = progress.itemsCount === 1 ? 'gasto' : 'gastos';
+    return `Avance: ${progress.itemsWithFiles} de ${progress.itemsCount} ${noun} con comprobante`;
+  }
+  // Solicitudes sin detalle por día: solo hay comprobantes generales.
+  return progress.filesCount === 1 ? 'Avance: 1 comprobante subido' : `Avance: ${progress.filesCount} comprobantes subidos`;
 }

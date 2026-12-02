@@ -38,6 +38,7 @@ import { EmployeeAvatar } from '@/components/admin/hr/EmployeeAvatar';
 import { viaticosService } from '@/services/viaticos.service';
 import { saveBlob } from '@/lib/download';
 import { addDaysIso, mondayOf, rangeLabel, todayIso, weekLabel } from '@/lib/viaticos-week';
+import { proofProgressLabel } from '@/lib/viaticos-proof';
 import {
   VIATICO_STATUS_LABELS,
   VIATICO_STATUS_VARIANTS,
@@ -228,7 +229,14 @@ function ViaticosContent() {
       header: 'Comprobación',
       render: (v) => {
         if (v.status === 'approved') {
-          return <span className="text-xs font-medium text-amber-700">Por comprobar</span>;
+          // Con avance guardado se dice cuánto lleva, para no olvidar lo que falta.
+          const progress = proofProgressLabel(v.proofProgress);
+          return (
+            <div>
+              <span className="text-xs font-medium text-amber-700">Por comprobar</span>
+              {progress && <p className="text-xs text-muted-foreground">{progress}</p>}
+            </div>
+          );
         }
         if (v.status !== 'proof_submitted' && v.status !== 'verified') {
           return <span className="text-muted-foreground">—</span>;
@@ -267,6 +275,9 @@ function ViaticosContent() {
         // Comprobar y validar tienen su propia pantalla (recibos y facturas
         // de cada gasto); aprobar o rechazar se hace en el detalle.
         const toProofScreen = action === 'Comprobar' || action === 'Validar';
+        // Con avance guardado, el botón invita a retomarla.
+        const actionLabel =
+          action === 'Comprobar' && proofProgressLabel(v.proofProgress) ? 'Continuar' : action;
         return (
           <div className="flex justify-end gap-1">
             {action && toProofScreen ? (
@@ -275,7 +286,7 @@ function ViaticosContent() {
                   <EyeIcon className="h-5 w-5" />
                 </Button>
                 <Button asChild size="sm">
-                  <Link href={`/admin/viaticos/${v.id}/comprobacion`}>{action}</Link>
+                  <Link href={`/admin/viaticos/${v.id}/comprobacion`}>{actionLabel}</Link>
                 </Button>
               </>
             ) : action ? (

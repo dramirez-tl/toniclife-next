@@ -221,6 +221,11 @@ export interface WorkSchedule {
   /** null = horario global (sirve para cualquier sucursal). */
   branchId: string | null;
   branchName?: string | null;
+  /**
+   * Zona horaria en que están las horas del horario (mig 227). null = la de la
+   * sucursal donde se checa. Con zona, retardos y faltas se miden en esa zona.
+   */
+  timezone?: string | null;
   isActive: boolean;
   /** Empleados activos con este horario asignado. */
   employeesCount?: number;
@@ -259,6 +264,8 @@ export interface CreateWorkScheduleDto {
   /** Reemplaza TODAS las excepciones: mandar {} las borra. */
   dayOverrides?: WorkScheduleDayOverrides;
   branchId?: string | null;
+  /** Zona horaria del horario; null = la de la sucursal donde se checa. */
+  timezone?: string | null;
 }
 
 export type UpdateWorkScheduleDto = Partial<CreateWorkScheduleDto> & {
@@ -898,6 +905,8 @@ export interface AttendanceDaySummaryRow {
   scheduleBreakMinutes: number | null;
   /** true si ese día de la semana tenía excepción (los expected* ya la aplican). */
   scheduleDayOverride: boolean;
+  /** Zona del horario: con zona, las horas de la fila están en ella (mig 227). */
+  scheduleTimezone?: string | null;
   /** Minutos de retardo ya descontada la tolerancia (0 si llegó a tiempo). */
   lateMinutes: number | null;
   /** Minutos de comida por encima de lo permitido + tolerancia. */
@@ -1017,6 +1026,8 @@ export interface AttendanceCalendarSchedule {
   lateToleranceMinutes: number;
   /** false = horario desactivado: no genera faltas ni descansos. */
   active: boolean;
+  /** Zona horaria del horario; null = la de la sucursal donde checa. */
+  timezone?: string | null;
 }
 
 export interface AttendanceMonthCalendar {
@@ -1026,8 +1037,10 @@ export interface AttendanceMonthCalendar {
   month: string;
   from: string;
   to: string;
-  /** Hoy en hora Centro, según el servidor. */
+  /** Hoy según el servidor: en la zona del horario si la tiene; si no, hora Centro. */
   today: string;
+  /** Zona en que están las horas de los días; null = la de la sucursal donde checó. */
+  timezone?: string | null;
   /** Desde qué día se le cuentan faltas (su primera checada); null = nunca ha checado. */
   trackedSince: string | null;
   days: AttendanceCalendarDay[];
