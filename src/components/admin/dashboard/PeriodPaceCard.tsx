@@ -10,6 +10,10 @@
 // claro: pasa el validador de paleta (banda de luminosidad, croma y contraste sobre blanco); el
 // teal del logo (#3E667D) no, porque se lee casi gris junto a la línea gris. El tramo punteado
 // es el día en curso (todavía no cierra) y la raya punteada, el total de la referencia.
+//
+// Importes por rol (Diego, 2-dic-2026): los pesos solo le llegan a quien tiene el permiso de
+// importes del panel. Para los demás el API manda `amountsVisible: false` y la tarjeta es la misma
+// en porcentaje de todo lo que vendió la referencia (100 % = su total), como el Inicio de la app.
 
 import { useMemo, useState } from 'react';
 import {
@@ -44,12 +48,16 @@ import {
   paceDayTicks,
   paceEndPoint,
   paceFigures,
+  paceFiguresPct,
   paceHeadline,
+  pacePercentView,
   paceProgressText,
   paceYAxis,
+  percent,
   periodLabel,
   shortDate,
   signedMoney,
+  signedPoints,
   type PaceChartRow,
   type PaceTone,
 } from '@/lib/period-pace';
@@ -60,10 +68,24 @@ interface PeriodPaceCardProps {
   periodId?: string;
   /**
    * Consolidado que ya muestra la tarjeta "Total consolidado" y de qué periodo es: con el
-   * periodo en curso se usa como "hasta hoy" para que en pantalla sea el mismo número.
+   * periodo en curso se usa como "hasta hoy" para que en pantalla sea el mismo número. Sin
+   * importes, lo mismo con el avance en % contra cada referencia (`progressPct`).
    */
-  consolidated?: { periodId?: string | null; totalMxn?: number | null };
+  consolidated?: {
+    periodId?: string | null;
+    totalMxn?: number | null;
+    progressPct?: { previous?: number | null; lastYear?: number | null };
+  };
 }
+
+/** Cómo se escribe un valor de la gráfica: en pesos o en porcentaje del total de la referencia. */
+interface PaceFormat {
+  value: (amount: number) => string;
+  short: (amount: number) => string;
+  diff: (amount: number) => string;
+}
+const MONEY_FORMAT: PaceFormat = { value: money, short: moneyCompact, diff: signedMoney };
+const PERCENT_FORMAT: PaceFormat = { value: percent, short: percent, diff: signedPoints };
 
 const ACCENT = '#145DA8';
 const REFERENCE = '#8b95a5';
@@ -98,6 +120,9 @@ function LineKey({ color, dashed = false }: { color: string; dashed?: boolean })
   );
 }
 
+const SUBTITLE_MONEY = 'Venta consolidada de todos los países, en pesos';
+const SUBTITLE_PERCENT = 'Venta consolidada de todos los países, en porcentajes';
+
 function Shell({ children, subtitle }: { children: React.ReactNode; subtitle?: string }) {
   return (
     <Card className="mb-8 gap-0 p-5" data-testid="period-pace-card">
@@ -106,7 +131,7 @@ function Shell({ children, subtitle }: { children: React.ReactNode; subtitle?: s
         Ritmo del periodo
       </h2>
       <p className="mt-0.5 text-sm text-muted-foreground">
-        {subtitle ?? 'Venta consolidada de todos los países, en pesos'}
+        {subtitle ?? 'Venta consolidada de todos los países'}
       </p>
       {children}
     </Card>
@@ -120,12 +145,14 @@ function PaceTooltip({
   rows,
   own,
   reference,
+  format,
 }: {
   active?: boolean;
   label?: number | string;
   rows: PaceChartRow[];
   own: string;
   reference: string;
+  format: PaceFormat;
 }) {
   const row = active ? rows[Number(label) - 1] : undefined;
   if (!row) return null;
@@ -137,7 +164,7 @@ function PaceTooltip({
       {value != null && (
         <p className="flex items-center gap-2">
           <LineKey color={ACCENT} dashed={inProgress} />
-          <span className="font-semibold tabular-nums text-foreground">{money(value)}</span>
+          <span className="font-semibold tabular-nums text-foreground">{format.value(value)}</span>
           <span className="text-muted-foreground">
             {own}
             {row.date ? ` · ${shortDate(row.date)}` : ''}
@@ -148,7 +175,7 @@ function PaceTooltip({
       {row.reference != null && (
         <p className="mt-0.5 flex items-center gap-2">
           <LineKey color={REFERENCE} />
-          <span className="font-semibold tabular-nums text-foreground">{money(row.reference)}</span>
+          <span className="font-semibold tabular-nums text-foreground">{format.value(row.reference)}</span>
           <span className="text-muted-foreground">
             {reference}
             {row.referenceDate ? ` · ${shortDate(row.referenceDate)}` : ''}
@@ -158,7 +185,7 @@ function PaceTooltip({
       {value != null && row.reference != null && (
         <p className="mt-1 border-t border-border pt-1 text-muted-foreground">
           Diferencia:{' '}
-          <span className="font-semibold tabular-nums text-foreground">{signedMoney(value - row.reference)}</span>
+          <span className="font-semibold tabular-nums text-foreground">{format.diff(value - row.reference)}</span>
         </p>
       )}
     </div>
@@ -176,15 +203,27 @@ export function PeriodPaceCard({ periodId, consolidated }: PeriodPaceCardProps) 
     return list;
   }, [pace]);
   const selected = options.find((o) => o.key === tab) ?? options[0];
-  const comparison = selected?.comparison;
+  // Sin importes (lo decide el servidor): todo en porcentaje del total de la referencia.
+  const percentMode = pace?.amountsVisible === false;
+  const format = percentMode ? PERCENT_FORMAT : MONEY_FORMAT;
+  const baseSubtitle = percentMode ? SUBTITLE_PERCENT : SUBTITLE_MONEY;
+  const comparison = useMemo(
+    () => (selected && percentMode ? pacePercentView(selected.comparison) : selected?.comparison),
+    [selected, percentMode],
+  );
   const period = pace?.period ?? null;
   const phase = pace?.phase ?? null;
 
-  // Con el periodo en curso, "hasta hoy" es el mismo consolidado de la tarjeta de ingresos.
-  const toDate =
-    phase === 'current' && period && consolidated?.periodId === period.id && consolidated.totalMxn != null
-      ? Math.round(consolidated.totalMxn)
-      : null;
+  // Con el periodo en curso, "hasta hoy" es el mismo consolidado de la tarjeta de ingresos (en
+  // pesos, o su avance en % contra la referencia elegida).
+  const samePeriod = phase === 'current' && !!period && consolidated?.periodId === period.id;
+  const toDate = !samePeriod
+    ? null
+    : percentMode
+      ? ((selected ? consolidated?.progressPct?.[selected.key] : null) ?? null)
+      : consolidated?.totalMxn != null
+        ? Math.round(consolidated.totalMxn)
+        : null;
 
   const rows = useMemo(
     () =>
@@ -217,7 +256,7 @@ export function PeriodPaceCard({ periodId, consolidated }: PeriodPaceCardProps) 
   const own = periodLabel(period.name);
   if (phase === 'upcoming') {
     return (
-      <Shell subtitle={`Venta consolidada de todos los países, en pesos · ${own}`}>
+      <Shell subtitle={`${baseSubtitle} · ${own}`}>
         <p className="mt-4 rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">
           {own} todavía no empieza: aquí aparecerá su ritmo cuando tenga ventas.
         </p>
@@ -226,7 +265,7 @@ export function PeriodPaceCard({ periodId, consolidated }: PeriodPaceCardProps) 
   }
   if (!comparison) {
     return (
-      <Shell subtitle={`Venta consolidada de todos los países, en pesos · ${own}`}>
+      <Shell subtitle={`${baseSubtitle} · ${own}`}>
         <p className="mt-4 rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">
           No hay un periodo anterior ni del año pasado con ventas contra el cual comparar a {own}.
         </p>
@@ -237,13 +276,18 @@ export function PeriodPaceCard({ periodId, consolidated }: PeriodPaceCardProps) 
   const ref = periodLabel(comparison.name);
   const headline = paceHeadline({ phase, period, comparison, minSignalDay: pace?.minSignalDay ?? 5 });
   const tone = TONE[headline.tone];
-  const figures = paceFigures({ phase, period, comparison, currentToDate: toDate });
+  const figures = percentMode
+    ? paceFiguresPct({ phase, period, comparison, currentToDate: toDate })
+    : paceFigures({ phase, period, comparison, currentToDate: toDate });
   const progress = paceProgressText(phase, comparison);
   const axisDays = paceAxisDays(period, comparison);
   const end = paceEndPoint(period, comparison, toDate);
-  const referenceTotal = comparison.amounts?.referenceTotal ?? comparison.series.reference.at(-1) ?? 0;
+  // En porcentajes la referencia cierra, por definición, en 100.
+  const referenceTotal = percentMode
+    ? 100
+    : (comparison.amounts?.referenceTotal ?? comparison.series.reference.at(-1) ?? 0);
   const inProgress = phase === 'current';
-  // Eje de pesos: hasta la primera marca redonda que cubre lo más alto de las dos curvas.
+  // Eje de valores: hasta la primera marca redonda que cubre lo más alto de las dos curvas.
   const yAxis = paceYAxis(Math.max(referenceTotal, end?.value ?? 0, ...comparison.series.current));
 
   return (
@@ -258,7 +302,7 @@ export function PeriodPaceCard({ periodId, consolidated }: PeriodPaceCardProps) 
             Ritmo del periodo
           </h2>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            Venta consolidada de todos los países, en pesos · {own}
+            {baseSubtitle} · {own}
           </p>
         </div>
         {options.length > 1 && (
@@ -326,12 +370,12 @@ export function PeriodPaceCard({ periodId, consolidated }: PeriodPaceCardProps) 
                   width={62}
                   domain={[0, yAxis.max]}
                   ticks={yAxis.ticks}
-                  tickFormatter={(value: number) => moneyCompact(value)}
+                  tickFormatter={(value: number) => format.short(value)}
                 />
                 <Tooltip
                   cursor={{ stroke: AXIS_TEXT, strokeWidth: 1 }}
                   isAnimationActive={false}
-                  content={<PaceTooltip rows={rows} own={own} reference={ref} />}
+                  content={<PaceTooltip rows={rows} own={own} reference={ref} format={format} />}
                 />
                 {/* Total con el que cerró la referencia: la meta a la vista. */}
                 {referenceTotal > 0 && (
@@ -342,7 +386,7 @@ export function PeriodPaceCard({ periodId, consolidated }: PeriodPaceCardProps) 
                     strokeDasharray="4 4"
                     ifOverflow="extendDomain"
                     label={{
-                      value: `${ref}: ${moneyCompact(referenceTotal)}`,
+                      value: `${ref}: ${format.short(referenceTotal)}`,
                       position: 'insideTopLeft',
                       fill: AXIS_TEXT,
                       fontSize: 12,
@@ -397,7 +441,7 @@ export function PeriodPaceCard({ periodId, consolidated }: PeriodPaceCardProps) 
                     strokeWidth={2}
                     ifOverflow="extendDomain"
                     label={{
-                      value: moneyCompact(end.value),
+                      value: format.short(end.value),
                       position: 'top',
                       offset: 10,
                       fill: INK,
@@ -456,12 +500,14 @@ export function PeriodPaceCard({ periodId, consolidated }: PeriodPaceCardProps) 
                           {shortDate(row.date)}
                           {row.closed == null && row.today != null ? ' (hoy, en curso)' : ''}
                         </td>
-                        <td className="px-3 py-1.5 text-right tabular-nums">{value != null ? money(value) : '—'}</td>
+                        <td className="px-3 py-1.5 text-right tabular-nums">
+                          {value != null ? format.value(value) : '—'}
+                        </td>
                         <td className="whitespace-nowrap px-3 py-1.5 text-muted-foreground">
                           {shortDate(row.referenceDate, true)}
                         </td>
                         <td className="px-3 py-1.5 text-right tabular-nums">
-                          {row.reference != null ? money(row.reference) : '—'}
+                          {row.reference != null ? format.value(row.reference) : '—'}
                         </td>
                       </tr>
                     );
@@ -507,8 +553,11 @@ export function PeriodPaceCard({ periodId, consolidated }: PeriodPaceCardProps) 
             ))}
           </dl>
           <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-            Venta global con IVA, en pesos. Las ventas de otros países se convierten con el tipo de cambio del
-            periodo{inProgress ? '' : ' que se está viendo'}.
+            {percentMode
+              ? `Venta global con IVA, en porcentaje de todo lo que vendió ${ref} (100 % = su total).`
+              : 'Venta global con IVA, en pesos.'}{' '}
+            Las ventas de otros países se convierten con el tipo de cambio del periodo
+            {inProgress ? '' : ' que se está viendo'}.
           </p>
         </div>
       </div>

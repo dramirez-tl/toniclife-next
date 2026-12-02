@@ -415,26 +415,29 @@ export interface DashboardPeriod {
   periodNumber: number;
 }
 
-/** Ingresos/pedidos del periodo por país (en la moneda del país). */
-export interface CountryRevenue {
+/**
+ * Un país del panel SIN importes: conteos, comparativos y los ingresos solo en porcentajes.
+ * Es lo que recibe cualquier colaborador (`DashboardKPIs.countries`); los importes van aparte,
+ * en `CountryRevenue`, y solo a quien tiene el permiso reports:panel_amounts.
+ */
+export interface CountrySummary {
   countryId: string;
   code: string;
   name: string;
   currencyCode: string | null;
-  revenue: number;
   orders: number;
   revenueGrowth: number;
   ordersGrowth: number;
   /** Tasa X→MXN congelada del periodo (1 para MXN; null sin tasa). API anterior no la manda. */
   rateToMxn?: number | null;
-  /** Ingresos convertidos a MXN con esa tasa (null sin tasa). */
-  revenueMxn?: number | null;
   /** Comparativos (API 22-oct-2026): valores del periodo anterior y del mismo periodo del año pasado. */
-  prevRevenue?: number;
   prevOrders?: number;
-  lastYearRevenue?: number | null;
   lastYearOrders?: number | null;
   revenueGrowthYoy?: number | null;
+  /** Participación del país en el consolidado (%); null sin tasa o sin ventas (API 2-dic-2026). */
+  revenueSharePct?: number | null;
+  /** Crecimiento de ingresos vs periodo anterior (%); null sin base (API 2-dic-2026). */
+  revenueGrowthVsPrev?: number | null;
   ordersGrowthYoy?: number | null;
   /** Distribuidores con compra (puntos > 0) en el periodo, en ese país. */
   buyers?: number;
@@ -450,6 +453,24 @@ export interface CountryRevenue {
   lastYearNewDistributors?: number | null;
   newDistributorsGrowth?: number | null;
   newDistributorsGrowthYoy?: number | null;
+}
+
+/** El mismo país CON sus importes (en la moneda del país): solo para quien ve importes. */
+export interface CountryRevenue extends CountrySummary {
+  revenue: number;
+  /** Ingresos convertidos a MXN con la tasa del periodo (null sin tasa). */
+  revenueMxn?: number | null;
+  prevRevenue?: number;
+  lastYearRevenue?: number | null;
+}
+
+/** El consolidado SIN importes: cuánto creció contra el periodo anterior y el año pasado, en %. */
+export interface DashboardConsolidated {
+  periodName: string;
+  /** Monedas con ingresos pero sin tasa capturada en el periodo. */
+  missing: string[];
+  growth: number | null;
+  growthYoy: number | null;
 }
 
 /** Plantilla de RRHH (global: la ficha no tiene sucursal) con comparativos. */
@@ -517,8 +538,12 @@ export interface PanelPaceComparison {
   /** Curvas en % del total de la referencia (las que usa la app). */
   current: number[];
   reference: number[];
+  /** Solo para quien ve importes (`PanelPace.amountsVisible`). */
   amounts?: PaceAmounts;
-  /** Acumulado por día en pesos: el periodo que se ve (hasta hoy) y la referencia completa. */
+  /**
+   * Acumulado por día en pesos: el periodo que se ve (hasta hoy) y la referencia completa. Para
+   * quien no ve importes llega con las dos listas vacías: se pinta con `current` y `reference`.
+   */
   series: { current: number[]; reference: number[] };
 }
 
@@ -536,6 +561,8 @@ export interface PanelPacePeriod {
 }
 
 export interface PanelPace {
+  /** false = sin pesos: la gráfica va en porcentajes. Ausente en API anterior (= con importes). */
+  amountsVisible?: boolean;
   period: PanelPacePeriod | null;
   phase: PacePhase | null;
   /** Desde qué día del periodo se da veredicto de ritmo. */
@@ -547,11 +574,19 @@ export interface PanelPace {
 }
 
 export interface DashboardKPIs {
+  /**
+   * ¿La respuesta trae importes? Lo decide el servidor por el permiso reports:panel_amounts
+   * (2-dic-2026). false = el panel se ve en porcentajes: `revenueByCountry` llega vacío, `fx` y
+   * `totalRevenue` en null, y se usan `countries` y `consolidated`. Ausente en API anterior
+   * (= con importes).
+   */
+  amountsVisible?: boolean;
   totalUsers: number;
   usersGrowth: number;
   totalOrders: number;
   ordersGrowth: number;
-  totalRevenue: number;
+  /** null para quien no ve importes. */
+  totalRevenue: number | null;
   revenueGrowth: number;
   activeDistributors: number;
   distributorsGrowth: number;
@@ -563,10 +598,14 @@ export interface DashboardKPIs {
   /** Para navegar entre periodos (o null si no hay). */
   prevPeriodId: string | null;
   nextPeriodId: string | null;
-  /** Ingresos/pedidos del periodo por país (dados de alta), México primero. */
+  /** Ingresos/pedidos del periodo por país (dados de alta), México primero. Vacío sin importes. */
   revenueByCountry: CountryRevenue[];
-  /** Total consolidado en MXN (null sin periodo; ausente en API anterior). */
+  /** Los mismos países sin importes, en el mismo orden (API 2-dic-2026). */
+  countries?: CountrySummary[];
+  /** Total consolidado en MXN (null sin periodo o sin importes; ausente en API anterior). */
   fx?: DashboardFx | null;
+  /** El consolidado en porcentajes (null sin periodo; API 2-dic-2026). */
+  consolidated?: DashboardConsolidated | null;
   /** Colaboradores (plantilla RRHH) con comparativos; ausente en API anterior. */
   collaborators?: DashboardHeadcount;
   /** Nuevos inscritos del periodo (todos los países) con comparativos; ausente en API anterior. */

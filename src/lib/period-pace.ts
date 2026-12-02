@@ -281,3 +281,88 @@ export function paceEndPoint(
   const day = Math.min(period.dayNumber, current.length);
   return { day, value: currentToDate ?? current[day - 1] };
 }
+
+// ---------------------------------------------------------------- en porcentajes (sin importes)
+//
+// Quien no tiene el permiso de importes del panel (2-dic-2026) recibe el ritmo sin pesos: la misma
+// tarjeta se pinta en porcentaje de todo lo que vendió la referencia (100 = su total), como el
+// Inicio de la app. Las curvas en % ya vienen del API (`current`, `reference`).
+
+/** 54.3 % (a un decimal; "100 %", no "100.0 %"). */
+export function percent(value: number): string {
+  const rounded = Math.round(value * 10) / 10;
+  return `${rounded.toLocaleString('es-MX', { maximumFractionDigits: 1 })} %`;
+}
+
+/** Diferencia entre dos porcentajes, en puntos: +2.3 pts / −1 pts / 0 pts. */
+export function signedPoints(diff: number): string {
+  const rounded = Math.round(diff * 10) / 10;
+  if (rounded === 0) return '0 pts';
+  const text = Math.abs(rounded).toLocaleString('es-MX', { maximumFractionDigits: 1 });
+  return `${rounded > 0 ? '+' : '−'}${text} pts`;
+}
+
+/**
+ * La misma comparación con las curvas en porcentaje puestas donde la gráfica espera los pesos:
+ * así los renglones, el eje y el punto final salen de las mismas funciones que con importes.
+ */
+export function pacePercentView(comparison: PanelPaceComparison): PanelPaceComparison {
+  return {
+    ...comparison,
+    amounts: undefined,
+    series: { current: comparison.current, reference: comparison.reference },
+  };
+}
+
+/**
+ * Las cifras al lado de la gráfica, en porcentaje del total de la referencia. Mismos renglones que
+ * `paceFigures`. `currentToDate` deja usar el avance que ya muestra la tarjeta del consolidado,
+ * para que en pantalla sea el mismo número.
+ */
+export function paceFiguresPct(input: {
+  phase: PacePhase;
+  period: Pick<PanelPacePeriod, 'name' | 'totalDays' | 'closedDay'>;
+  comparison: Pick<PanelPaceComparison, 'name' | 'totalDays' | 'progressPct' | 'current' | 'reference'>;
+  currentToDate?: number | null;
+}): PaceFigure[] {
+  const { phase, period, comparison } = input;
+  const own = periodLabel(period.name);
+  const ref = periodLabel(comparison.name);
+  /** Lo que una curva llevaba al cierre de ese día (0 antes del día 1; su último punto si se pasa). */
+  const at = (curve: number[], day: number): number =>
+    day < 1 || curve.length === 0 ? 0 : curve[Math.min(day, curve.length) - 1];
+  const diffFigure = (diff: number): PaceFigure => ({
+    label: 'Diferencia',
+    value: signedPoints(diff),
+    tone: Math.round(diff * 10) >= 0 ? 'positive' : 'negative',
+  });
+
+  if (phase === 'closed') {
+    const figures: PaceFigure[] = [
+      { label: `${own} cerró en`, value: percent(comparison.progressPct), strong: true },
+      { label: `${ref} cerró en`, value: percent(100) },
+      diffFigure(comparison.progressPct - 100),
+    ];
+    if (comparison.totalDays > period.totalDays) {
+      figures.push({
+        label: `${ref} al cierre de su día ${period.totalDays}`,
+        value: percent(at(comparison.reference, period.totalDays)),
+      });
+    }
+    return figures;
+  }
+
+  const toDate = input.currentToDate ?? comparison.progressPct;
+  const figures: PaceFigure[] = [{ label: `${own}, hasta hoy`, value: percent(toDate), strong: true }];
+  if (period.closedDay >= 1) {
+    const ownClosed = at(comparison.current, period.closedDay);
+    const refClosed = at(comparison.reference, period.closedDay);
+    figures.push(
+      { label: `Al cierre de ayer (día ${period.closedDay})`, value: percent(ownClosed) },
+      { label: `${ref} al cierre de su día ${period.closedDay}`, value: percent(refClosed) },
+      diffFigure(ownClosed - refClosed),
+    );
+  }
+  figures.push({ label: `${ref} cerró en`, value: percent(100) });
+  return figures;
+}
