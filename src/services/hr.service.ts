@@ -27,6 +27,7 @@ import type {
   AttendanceQuery,
   AttendanceDayQuery,
   AttendanceDaySummary,
+  AttendanceMonthCalendar,
   ManualAttendanceInput,
   CorrectAttendanceInput,
   Vacation,
@@ -362,6 +363,22 @@ class HrService {
         limit: query.limit,
       },
     });
+    return data;
+  }
+
+  /**
+   * Calendario del mes de un empleado: un renglón por día (a tiempo, retardo,
+   * falta, descanso, festivo, vacaciones…) y los totales del mes. `month` es
+   * 'YYYY-MM'.
+   */
+  async getEmployeeAttendanceCalendar(
+    id: string,
+    month: string,
+  ): Promise<AttendanceMonthCalendar> {
+    const { data } = await api.get<AttendanceMonthCalendar>(
+      `/hr/employees/${id}/attendance/calendar`,
+      { params: { month } },
+    );
     return data;
   }
 

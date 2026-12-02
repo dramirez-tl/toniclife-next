@@ -102,6 +102,20 @@ export function useMyEmployee() {
   });
 }
 
+/**
+ * Calendario de asistencia del mes de un empleado ('YYYY-MM'). La llave cuelga
+ * de employeeAttendance para que corregir una checada también lo refresque.
+ */
+export function useEmployeeAttendanceCalendar(id: string, month: string) {
+  return useQuery({
+    queryKey: hrKeys.employeeAttendance(id, { calendar: month }),
+    queryFn: () => hrApi.getEmployeeAttendanceCalendar(id, month),
+    enabled: !!id && !!month,
+    placeholderData: keepPreviousData,
+    staleTime: 60 * 1000,
+  });
+}
+
 /** Checadas de un empleado (para la pestaña Asistencia del expediente). */
 export function useEmployeeAttendance(
   id: string,

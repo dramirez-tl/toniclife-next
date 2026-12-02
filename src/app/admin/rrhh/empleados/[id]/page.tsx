@@ -31,8 +31,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { confirmAction } from '@/lib/utils';
-import { formatTimeLocal } from '@/lib/timezone-utils';
 import { AssetBarcode } from '@/components/admin/assets/AssetBarcode';
+import { AttendanceCalendar } from '@/components/admin/hr/AttendanceCalendar';
 import { EmployeeAvatar } from '@/components/admin/hr/EmployeeAvatar';
 import { EmployeeFormDialog } from '@/components/admin/hr/EmployeeFormDialog';
 import { PhotoCropDialog } from '@/components/admin/hr/PhotoCropDialog';
@@ -52,7 +52,6 @@ import { downloadEmployeeBadgePdf } from '@/lib/generate-employee-badge-pdf';
 import {
   useDeleteEmployeePhoto,
   useEmployee,
-  useEmployeeAttendance,
   useEmployeeBadgeDeliveries,
   useGenerateBadge,
   useMarkBadgePrinted,
@@ -62,7 +61,6 @@ import {
 import { useAppSelector } from '@/store/hooks';
 import { selectUserPermissions, selectUserRoles } from '@/store/slices/authSlice';
 import {
-  addDays,
   apiErrorMessage,
   dayOverrideEntries,
   dayOverrideSummary,
@@ -70,7 +68,6 @@ import {
   formatMoney,
   hasManagePermission,
   shortTime,
-  todayCdmx,
 } from '../../hr-utils';
 import {
   CONTRACT_TYPE_LABELS,
@@ -79,8 +76,6 @@ import {
   EMPLOYEE_STATUS_VARIANTS,
   EMPLOYMENT_TYPE_LABELS,
   EMPLOYMENT_TYPE_VARIANTS,
-  EVENT_TYPE_LABELS,
-  EVENT_TYPE_VARIANTS,
   MARITAL_STATUS_LABELS,
   SALARY_TYPE_LABELS,
   SYNC_SOURCE_LABELS,
@@ -89,7 +84,6 @@ import {
   VACATION_STATUS_VARIANTS,
   WORK_DAYS,
   employeeDisplayName,
-  type AttendanceEvent,
   type BadgeDelivery,
   type Vacation,
   type WorkScheduleSummary,
@@ -660,91 +654,16 @@ function PhotoBlock({
 // Pestaña: asistencia
 // ---------------------------------------------------------------------------
 
-/** Ventana de la pestaña: el API sin from/to devuelve SOLO el día de hoy. */
-const ATTENDANCE_TAB_DAYS = 30;
-
+/**
+ * Calendario del mes con las asistencias, retardos y faltas; al elegir un día
+ * se ve su detalle (pedido de Sistemas, 2-dic-2026). Sustituye a la lista de
+ * checadas de los últimos 30 días: el listado completo sigue en su botón.
+ */
 function AttendanceTab({ employeeId }: { employeeId: string }) {
-  // Rango EXPLÍCITO: AttendanceService.list toma `from = query.from ?? hoy`,
-  // así que sin fechas la tabla sale vacía salvo que la persona ya haya
-  // checado hoy. Se fija una vez por montaje para no cambiar la llave de la
-  // consulta en cada render.
-  const range = useMemo(() => {
-    const to = todayCdmx();
-    return { from: addDays(to, -(ATTENDANCE_TAB_DAYS - 1)), to };
-  }, []);
-
-  const { data, isLoading } = useEmployeeAttendance(employeeId, {
-    from: range.from,
-    to: range.to,
-    page: 1,
-    limit: 25,
-  });
-  const events = data?.data ?? [];
-
-  const columns: DataTableColumn<AttendanceEvent>[] = [
-    {
-      key: 'occurredAt',
-      header: 'Fecha y hora',
-      render: (ev) => (
-        <div>
-          <p className="text-sm font-semibold tabular-nums">
-            {formatTimeLocal(ev.occurredAt, ev.timezone)}
-          </p>
-          <p className="text-xs text-muted-foreground">{ev.localDate}</p>
-        </div>
-      ),
-    },
-    {
-      key: 'eventType',
-      header: 'Tipo',
-      render: (ev) => (
-        <Badge variant={EVENT_TYPE_VARIANTS[ev.eventType] ?? 'secondary'}>
-          {EVENT_TYPE_LABELS[ev.eventType] ?? ev.eventType}
-        </Badge>
-      ),
-    },
-    {
-      key: 'branch',
-      header: 'Sucursal',
-      cellClassName: 'text-sm',
-      render: (ev) => ev.branchName ?? '—',
-    },
-    {
-      key: 'notes',
-      header: 'Notas',
-      cellClassName: 'text-xs text-muted-foreground',
-      render: (ev) => ev.notes ?? '—',
-    },
-  ];
-
   return (
     <Card>
-      <CardContent className="space-y-4 p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm text-muted-foreground">
-            Checadas de los últimos {ATTENDANCE_TAB_DAYS} días.
-          </p>
-          <Button asChild variant="outline" size="sm">
-            <Link href={`/admin/rrhh/asistencia?employeeId=${employeeId}`}>
-              Ver listado completo
-            </Link>
-          </Button>
-        </div>
-        <DataTable
-          columns={columns}
-          data={events}
-          isLoading={isLoading && !data}
-          getRowKey={(ev) => ev.id}
-          minWidthClassName="min-w-[640px]"
-          emptyState={
-            <div className="py-8 text-center">
-              <ClockIcon className="mx-auto mb-3 h-10 w-10 text-muted-foreground/50" />
-              <p className="text-sm font-medium">
-                Sin checadas en los últimos {ATTENDANCE_TAB_DAYS} días
-              </p>
-            </div>
-          }
-        />
+      <CardContent className="p-4 sm:p-6">
+        <AttendanceCalendar employeeId={employeeId} />
       </CardContent>
     </Card>
   );
