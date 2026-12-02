@@ -59,6 +59,7 @@ import { useAppSelector } from '@/store/hooks';
 import { selectUserPermissions, selectUserRoles } from '@/store/slices/authSlice';
 import { csvDateStamp, exportToCsv } from '@/lib/csv-export';
 import { DEFAULT_TIMEZONE, formatTimeLocal, resolveTimeZone } from '@/lib/timezone-utils';
+import { scheduleTimezoneShort } from '@/lib/attendance/timezones';
 import {
   CORRECTION_REASON_MAX,
   CORRECTION_REASON_MIN,
@@ -808,7 +809,13 @@ function ResumenTab({
         r.scheduleCode ? (
           <div className="min-w-0">
             <div className="flex items-center gap-1">
-              <p className="truncate font-mono text-xs">{r.scheduleCode}</p>
+              <p
+                className="truncate font-mono text-xs"
+                title={r.scheduleTimezone ? `Horas en ${scheduleTimezoneShort(r.scheduleTimezone)}` : undefined}
+              >
+                {r.scheduleCode}
+                {r.scheduleTimezone ? ' · otra zona' : ''}
+              </p>
               {/* Ese día corrió con una excepción del horario (los expected* ya la traen). */}
               {r.scheduleDayOverride && (
                 <Badge

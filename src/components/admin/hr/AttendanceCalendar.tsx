@@ -40,7 +40,7 @@ import {
 } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
-import { todayCdmx } from '@/app/admin/rrhh/hr-utils';
+import { addDays, todayCdmx } from '@/app/admin/rrhh/hr-utils';
 import { useEmployeeAttendance, useEmployeeAttendanceCalendar } from '@/hooks/useHR';
 import {
   CALENDAR_STATUS_LABELS,
@@ -59,6 +59,7 @@ import {
   shiftMonth,
   type CalendarTone,
 } from '@/lib/attendance/calendar';
+import { dateInZone, scheduleTimezoneShort, timeInZone } from '@/lib/attendance/timezones';
 import {
   ATTENDANCE_METHOD_LABELS,
   EVENT_TYPE_LABELS,
@@ -294,7 +295,12 @@ export function AttendanceCalendar({ employeeId }: { employeeId: string }) {
 
             <div ref={detailRef} className="scroll-mb-4 rounded-xl border bg-slate-50/60 p-4">
               {selectedDay ? (
-                <DayDetail key={selectedDay.date} employeeId={employeeId} day={selectedDay} />
+                <DayDetail
+                  key={selectedDay.date}
+                  employeeId={employeeId}
+                  day={selectedDay}
+                  zone={calendar?.timezone ?? null}
+                />
               ) : (
                 <div className="flex h-full min-h-40 flex-col items-center justify-center text-center">
                   <ClockIcon className="mb-2 h-8 w-8 text-muted-foreground/40" aria-hidden="true" />
@@ -509,13 +515,24 @@ interface PhotoTarget {
   title: string;
 }
 
-function DayDetail({ employeeId, day }: { employeeId: string; day: AttendanceCalendarDay }) {
+function DayDetail({
+  employeeId,
+  day,
+  zone,
+}: {
+  employeeId: string;
+  day: AttendanceCalendarDay;
+  /** Zona del horario (mig 227); null = las horas son las de la sucursal donde checó. */
+  zone: string | null;
+}) {
   const hasEvents = day.eventsCount > 0;
   // Las checadas del día (con su foto) se piden hasta que se elige el día: el
-  // calendario del mes no firma fotos.
+  // calendario del mes no firma fotos. Con zona en el horario, el día de la
+  // checada puede no ser el que guardó el checador: se pide un día de más por
+  // lado y se queda con las que caen en este día EN esa zona.
   const eventsQuery = useEmployeeAttendance(hasEvents ? employeeId : '', {
-    from: day.date,
-    to: day.date,
+    from: zone ? addDays(day.date, -1) : day.date,
+    to: zone ? addDays(day.date, 1) : day.date,
     page: 1,
     limit: 50,
   });
@@ -523,10 +540,13 @@ function DayDetail({ employeeId, day }: { employeeId: string; day: AttendanceCal
     () =>
       (eventsQuery.data?.data ?? [])
         // Mientras llega este día puede seguir en memoria el anterior: no se mezcla.
-        .filter((ev) => ev.localDate === day.date)
+        .filter((ev) => (zone ? dateInZone(ev.occurredAt, zone) : ev.localDate) === day.date)
         .sort((a, b) => a.occurredAt.localeCompare(b.occurredAt)),
-    [eventsQuery.data, day.date],
+    [eventsQuery.data, day.date, zone],
   );
+  /** La hora de una checada como se lee en este día: en la zona del horario si la tiene. */
+  const eventTime = (ev: AttendanceEvent): string =>
+    (zone ? timeInZone(ev.occurredAt, zone) : '') || ev.localTime.slice(0, 5);
   const [photo, setPhoto] = useState<PhotoTarget | null>(null);
 
   const tone = CALENDAR_STATUS_TONES[day.status] ?? 'empty';
@@ -558,6 +578,13 @@ function DayDetail({ employeeId, day }: { employeeId: string; day: AttendanceCal
         <p className="text-xs text-muted-foreground">
           Horario del día: <span className="font-medium text-slate-700">{schedule}</span>
           {day.scheduleDayOverride ? ' (horario especial de ese día)' : ''}
+        </p>
+      )}
+
+      {zone && (hasEvents || schedule) && (
+        <p className="text-xs text-muted-foreground">
+          Las horas de este día están en <span className="font-medium text-slate-700">{scheduleTimezoneShort(zone)}</span>
+          , la zona de su horario.
         </p>
       )}
 
@@ -622,11 +649,12 @@ function DayDetail({ employeeId, day }: { employeeId: string; day: AttendanceCal
                   <EventRow
                     key={ev.id}
                     event={ev}
+                    time={eventTime(ev)}
                     onPhoto={() => {
                       if (!ev.photoUrl) return;
                       setPhoto({
                         url: ev.photoUrl,
-                        title: `${EVENT_TYPE_LABELS[ev.eventType] ?? ev.eventType} · ${ev.localTime.slice(0, 5)}`,
+                        title: `${EVENT_TYPE_LABELS[ev.eventType] ?? ev.eventType} · ${eventTime(ev)}`,
                       });
                     }}
                   />
@@ -658,7 +686,16 @@ function DayDetail({ employeeId, day }: { employeeId: string; day: AttendanceCal
   );
 }
 
-function EventRow({ event, onPhoto }: { event: AttendanceEvent; onPhoto: () => void }) {
+function EventRow({
+  event,
+  time,
+  onPhoto,
+}: {
+  event: AttendanceEvent;
+  /** 'HH:MM' ya en la zona que corresponde. */
+  time: string;
+  onPhoto: () => void;
+}) {
   const thumb = event.photoThumbUrl ?? event.photoUrl;
   return (
     <li className="flex gap-3">
@@ -682,7 +719,7 @@ function EventRow({ event, onPhoto }: { event: AttendanceEvent; onPhoto: () => v
       )}
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="text-sm font-semibold tabular-nums">{event.localTime.slice(0, 5)}</span>
+          <span className="text-sm font-semibold tabular-nums">{time}</span>
           <Badge variant={EVENT_TYPE_VARIANTS[event.eventType] ?? 'secondary'}>
             {EVENT_TYPE_LABELS[event.eventType] ?? event.eventType}
           </Badge>
