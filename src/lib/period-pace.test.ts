@@ -9,12 +9,16 @@ import {
   paceDayTicks,
   paceEndPoint,
   paceFigures,
+  paceFiguresPct,
   paceHeadline,
+  pacePercentView,
   paceProgressText,
   paceYAxis,
+  percent,
   periodLabel,
   shortDate,
   signedMoney,
+  signedPoints,
 } from './period-pace';
 
 // NOVIEMBRE 2026 al 14-nov (día 14, 13 completos), con las cifras reales de ese día.
@@ -360,5 +364,147 @@ describe('paceChartRows: los puntos de la gráfica y de la tabla', () => {
     expect(paceEndPoint(NOV, comparison(), 14_250_000)).toEqual({ day: 14, value: 14_250_000 });
     expect(paceEndPoint({ dayNumber: 0 }, comparison())).toBeNull();
     expect(paceEndPoint(NOV, comparison({ series: { current: [], reference: [] } }))).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Sin importes (2-dic-2026): quien no tiene el permiso de importes del panel recibe el ritmo sin
+// pesos y la tarjeta se pinta en porcentaje del total de la referencia.
+// ---------------------------------------------------------------------------
+
+/** Lo que manda el API a quien no ve importes: sin `amounts` y con `series` vacía. */
+function hiddenComparison(over: Partial<PanelPaceComparison> = {}): PanelPaceComparison {
+  // 14 días propios y 30 de la referencia, en % del total de la referencia (termina en 100).
+  const reference = Array.from({ length: 30 }, (_, i) => Math.round(((i + 1) / 30) * 1000) / 10);
+  const current = Array.from({ length: 14 }, (_, i) => Math.round((i + 1) * 2.55 * 10) / 10);
+  return comparison({
+    amounts: undefined,
+    series: { current: [], reference: [] },
+    progressPct: current[13],
+    current,
+    reference,
+    ...over,
+  });
+}
+
+describe('formatos en porcentaje', () => {
+  it('un decimal, sin ".0" de más', () => {
+    expect(percent(54.34)).toBe('54.3 %');
+    expect(percent(100)).toBe('100 %');
+    expect(percent(2.56)).toBe('2.6 %');
+    expect(percent(0)).toBe('0 %');
+    expect(percent(130.04)).toBe('130 %');
+  });
+
+  it('diferencias en puntos, con signo', () => {
+    expect(signedPoints(2.34)).toBe('+2.3 pts');
+    expect(signedPoints(-1)).toBe('−1 pts');
+    expect(signedPoints(0.04)).toBe('0 pts');
+    expect(signedPoints(-0.04)).toBe('0 pts');
+  });
+});
+
+describe('pacePercentView: la gráfica en porcentaje con las mismas funciones', () => {
+  it('pone las curvas en % donde iban los pesos y no deja importes', () => {
+    const hidden = hiddenComparison();
+    const view = pacePercentView(hidden);
+    expect(view.series.current).toEqual(hidden.current);
+    expect(view.series.reference).toEqual(hidden.reference);
+    expect(view.amounts).toBeUndefined();
+    // No modifica lo que llegó del API.
+    expect(hidden.series).toEqual({ current: [], reference: [] });
+  });
+
+  it('renglones, eje y punto final salen en porcentaje', () => {
+    const view = pacePercentView(hiddenComparison());
+    const rows = paceChartRows(NOV, 'current', view);
+    expect(rows).toHaveLength(30);
+    expect(rows[0]).toMatchObject({ day: 1, closed: view.current[0], today: null, reference: 3.3 });
+    expect(rows[12]).toMatchObject({ day: 13, closed: view.current[12], today: view.current[12] });
+    expect(rows[13]).toMatchObject({ day: 14, closed: null, today: view.current[13] });
+    expect(rows[29]).toMatchObject({ day: 30, closed: null, today: null, reference: 100 });
+    expect(paceEndPoint(NOV, view)).toEqual({ day: 14, value: view.current[13] });
+    // El eje cubre el 100 % de la referencia con marcas redondas.
+    expect(paceYAxis(Math.max(100, view.current[13]))).toEqual({ max: 100, ticks: [0, 20, 40, 60, 80, 100] });
+  });
+
+  it('con el avance de la tarjeta del consolidado, el punto de hoy lleva ese porcentaje', () => {
+    const view = pacePercentView(hiddenComparison());
+    expect(paceChartRows(NOV, 'current', view, 35.9)[13].today).toBe(35.9);
+    expect(paceEndPoint(NOV, view, 35.9)).toEqual({ day: 14, value: 35.9 });
+  });
+
+  it('lo que llega sin importes no pinta nada en pesos: sin la vista, la gráfica queda vacía', () => {
+    const rows = paceChartRows(NOV, 'current', hiddenComparison());
+    expect(rows.every((r) => r.closed === null && r.today === null && r.reference === null)).toBe(true);
+    expect(paceFigures({ phase: 'current', period: NOV, comparison: hiddenComparison() })).toEqual([]);
+  });
+});
+
+describe('paceFiguresPct: las cifras junto a la gráfica, sin importes', () => {
+  // Curvas redondas para leer la prueba: 2.5 puntos por día propios; la referencia, 3 por día
+  // hasta su día 30 (90) y cierra en 100.
+  const current = Array.from({ length: 14 }, (_, i) => (i + 1) * 2.5);
+  const reference = [...Array.from({ length: 29 }, (_, i) => (i + 1) * 3), 100];
+  const round = () => hiddenComparison({ current, reference, progressPct: 35 });
+
+  it('en curso: los mismos renglones, en porcentaje de todo lo que vendió la referencia', () => {
+    expect(paceFiguresPct({ phase: 'current', period: NOV, comparison: round() })).toEqual([
+      { label: 'Noviembre 2026, hasta hoy', value: '35 %', strong: true },
+      { label: 'Al cierre de ayer (día 13)', value: '32.5 %' },
+      { label: 'Noviembre 2025 al cierre de su día 13', value: '39 %' },
+      { label: 'Diferencia', value: '−6.5 pts', tone: 'negative' },
+      { label: 'Noviembre 2025 cerró en', value: '100 %' },
+    ]);
+  });
+
+  it('"hasta hoy" puede venir de la tarjeta del consolidado (el mismo número en pantalla)', () => {
+    const figures = paceFiguresPct({ phase: 'current', period: NOV, comparison: round(), currentToDate: 35.9 });
+    expect(figures[0]).toEqual({ label: 'Noviembre 2026, hasta hoy', value: '35.9 %', strong: true });
+    expect(figures[1].value).toBe('32.5 %');
+  });
+
+  it('arriba de la referencia la diferencia sale a favor', () => {
+    const ahead = hiddenComparison({ current: current.map((v) => v * 2), reference, progressPct: 70 });
+    expect(paceFiguresPct({ phase: 'current', period: NOV, comparison: ahead })[3]).toEqual({
+      label: 'Diferencia',
+      value: '+26 pts',
+      tone: 'positive',
+    });
+  });
+
+  it('el primer día todavía no hay cierre que comparar', () => {
+    expect(paceFiguresPct({ phase: 'current', period: NOV_DAY_1, comparison: round() })).toEqual([
+      { label: 'Noviembre 2026, hasta hoy', value: '35 %', strong: true },
+      { label: 'Noviembre 2025 cerró en', value: '100 %' },
+    ]);
+  });
+
+  it('terminado: cierre contra cierre; si la referencia duró más, lo que llevaba a los mismos días', () => {
+    // OCTUBRE 2026 duró 36 días: 2.5 puntos diarios hasta el 35 (87.5) y cierra en 100.
+    const reference36 = [...Array.from({ length: 35 }, (_, i) => (i + 1) * 2.5), 100];
+    const closed = hiddenComparison({
+      name: 'OCTUBRE 2026',
+      totalDays: 36,
+      progressPct: 91.6,
+      reference: reference36,
+    });
+    expect(paceFiguresPct({ phase: 'closed', period: NOV_CLOSED, comparison: closed })).toEqual([
+      { label: 'Noviembre 2026 cerró en', value: '91.6 %', strong: true },
+      { label: 'Octubre 2026 cerró en', value: '100 %' },
+      { label: 'Diferencia', value: '−8.4 pts', tone: 'negative' },
+      { label: 'Octubre 2026 al cierre de su día 30', value: '75 %' },
+    ]);
+    expect(
+      paceFiguresPct({ phase: 'closed', period: NOV_CLOSED, comparison: { ...closed, totalDays: 30 } }),
+    ).toHaveLength(3);
+  });
+
+  it('ninguna cifra lleva signo de pesos', () => {
+    const all = [
+      ...paceFiguresPct({ phase: 'current', period: NOV, comparison: round() }),
+      ...paceFiguresPct({ phase: 'closed', period: NOV_CLOSED, comparison: round() }),
+    ];
+    expect(all.some((figure) => figure.value.includes('$'))).toBe(false);
   });
 });

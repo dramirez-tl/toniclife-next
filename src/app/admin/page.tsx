@@ -12,6 +12,8 @@ import { selectUser } from '@/store/slices/authSlice';
 import { isBranchScopedUser } from '@/lib/branch-scope';
 import { ScopedReportsLanding } from '@/components/admin/reports/ScopedReportsLanding';
 import { PeriodPaceCard } from '@/components/admin/dashboard/PeriodPaceCard';
+import { percent } from '@/lib/period-pace';
+import type { CountryRevenue, CountrySummary } from '@/types/reports';
 import {
   UserGroupIcon,
   UserPlusIcon,
@@ -59,6 +61,13 @@ const shortPeriod = (name: string | null | undefined): string | null => {
 /** % de cambio a 1 decimal; null cuando no hay base contra qué comparar. */
 const growthPct = (current: number, base: number | null | undefined): number | null =>
   base == null || base <= 0 ? null : Math.round(((current - base) / base) * 1000) / 10;
+
+/**
+ * Avance contra un periodo de referencia a partir de su crecimiento: −97.4 % de crecimiento es
+ * llevar el 2.6 % de lo que vendió. null sin base.
+ */
+const progressFromGrowth = (growth: number | null | undefined): number | null =>
+  growth == null ? null : Math.round((100 + growth) * 10) / 10;
 
 /** Chip "↑ 5.5% vs Sep 2026" (o "sin dato de Oct 2025"); el valor base va en el tooltip. */
 function Comparison({
@@ -157,10 +166,26 @@ export default function AdminDashboard() {
     );
   }
 
-  // País seleccionado (por defecto México) para Pedidos/Ingresos del periodo.
-  const countries = kpis?.revenueByCountry ?? [];
+  // Importes por rol (2-dic-2026): los ve solo quien tiene el permiso de importes del panel
+  // (Contabilidad, Tesorería, Administración, super administradores y Comercial). Lo decide el
+  // servidor: a los demás no les manda importes (`amountsVisible: false`) y el panel se pinta en
+  // porcentajes, como el Inicio de la app. Sin la bandera (API anterior) todo viene con importes.
+  const amountsVisible = kpis?.amountsVisible !== false;
+
+  // País seleccionado (por defecto México) para Pedidos/Ingresos del periodo. Los conteos de cada
+  // país vienen igual en las dos listas; `revenueByCountry` trae además sus importes.
+  const countries: CountrySummary[] = amountsVisible ? (kpis?.revenueByCountry ?? []) : (kpis?.countries ?? []);
   const selectedCountry =
     countries.find((c) => c.code === countryCode) ?? countries[0] ?? null;
+  // El consolidado: con importes (`fx`) o solo sus porcentajes (`consolidated`).
+  const fx = amountsVisible ? (kpis?.fx ?? null) : null;
+  const consolidated = fx ?? (amountsVisible ? null : (kpis?.consolidated ?? null));
+  // Sin importes, el avance del consolidado contra cada referencia (lo que también usa la gráfica
+  // de ritmo como "hasta hoy", para que en pantalla sea el mismo número).
+  const consolidatedProgress = {
+    previous: progressFromGrowth(consolidated?.growth),
+    lastYear: progressFromGrowth(consolidated?.growthYoy),
+  };
 
   // Comparativos: vs periodo anterior y vs mismo periodo del año pasado (el
   // API manda los valores base; el % se calcula aquí para que "sin base" sea
@@ -312,10 +337,12 @@ export default function AdminDashboard() {
         {countries.length > 0 && (
           <div className="mt-3 border-t pt-3">
             <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-              <span className="text-sm font-medium text-muted-foreground">Ingresos por país</span>
-              {kpis?.fx && (
+              <span className="text-sm font-medium text-muted-foreground">
+                Ingresos por país{amountsVisible ? '' : ' · en porcentajes'}
+              </span>
+              {consolidated && (
                 <span className="text-xs text-muted-foreground/70">
-                  Tasa congelada del periodo {kpis.fx.periodName}
+                  Tasa congelada del periodo {consolidated.periodName}
                 </span>
               )}
             </div>
@@ -326,7 +353,9 @@ export default function AdminDashboard() {
               {countries.map((c) => {
                 const active = selectedCountry?.countryId === c.countryId;
                 const foreign = !!c.currencyCode && c.currencyCode !== 'MXN';
-                const hasRate = foreign && !!c.rateToMxn && c.revenueMxn != null;
+                // Los importes del país solo existen cuando el servidor los mandó.
+                const money = amountsVisible ? (c as CountryRevenue) : null;
+                const hasRate = foreign && !!c.rateToMxn && (money ? money.revenueMxn != null : true);
                 return (
                   <button
                     key={c.countryId}
@@ -346,21 +375,35 @@ export default function AdminDashboard() {
                         {c.currencyCode ?? '—'}
                       </span>
                     </span>
-                    <span className="text-lg font-semibold leading-tight tabular-nums text-foreground">
-                      ${c.revenue.toLocaleString('es-MX', { maximumFractionDigits: 0 })}
-                    </span>
-                    {/* Comparativos del país, en su moneda (23-oct-2026). */}
+                    {money ? (
+                      <span className="text-lg font-semibold leading-tight tabular-nums text-foreground">
+                        ${money.revenue.toLocaleString('es-MX', { maximumFractionDigits: 0 })}
+                      </span>
+                    ) : (
+                      // Sin importes: cuánto pesa el país en el total consolidado.
+                      <span
+                        className="flex items-baseline gap-1.5"
+                        title="Participación del país en la venta consolidada del periodo"
+                      >
+                        <span className="text-lg font-semibold leading-tight tabular-nums text-foreground">
+                          {c.revenueSharePct != null ? percent(c.revenueSharePct) : '—'}
+                        </span>
+                        <span className="text-[11px] text-muted-foreground">del total</span>
+                      </span>
+                    )}
+                    {/* Comparativos del país, en su moneda (23-oct-2026). Sin importes, el % lo
+                        manda el servidor y no hay valor base que enseñar. */}
                     <span className="flex flex-wrap gap-1">
                       <Comparison
-                        pct={growthPct(c.revenue, c.prevRevenue)}
+                        pct={money ? growthPct(money.revenue, money.prevRevenue) : (c.revenueGrowthVsPrev ?? null)}
                         label={prevLabel}
-                        base={c.prevRevenue}
+                        base={money?.prevRevenue}
                         isCurrency
                       />
                       <Comparison
-                        pct={growthPct(c.revenue, c.lastYearRevenue)}
+                        pct={money ? growthPct(money.revenue, money.lastYearRevenue) : (c.revenueGrowthYoy ?? null)}
                         label={yoyLabel}
-                        base={c.lastYearRevenue}
+                        base={money?.lastYearRevenue}
                         isCurrency
                       />
                     </span>
@@ -370,10 +413,15 @@ export default function AdminDashboard() {
                       ) : hasRate ? (
                         <>
                           1 {c.currencyCode} = {formatRate(c.rateToMxn as number)} MXN
-                          <br />
-                          <span className="tabular-nums">
-                            ≈ ${(c.revenueMxn as number).toLocaleString('es-MX', { maximumFractionDigits: 0 })} MXN
-                          </span>
+                          {money && (
+                            <>
+                              <br />
+                              <span className="tabular-nums">
+                                ≈ ${(money.revenueMxn as number).toLocaleString('es-MX', { maximumFractionDigits: 0 })}{' '}
+                                MXN
+                              </span>
+                            </>
+                          )}
                         </>
                       ) : (
                         <span className="text-amber-600">Sin tipo de cambio en el periodo</span>
@@ -382,41 +430,56 @@ export default function AdminDashboard() {
                   </button>
                 );
               })}
-              {kpis?.fx && (
+              {consolidated && (
                 <div
                   className="col-span-full flex min-h-[7.5rem] flex-col justify-between gap-1 rounded-lg bg-[#3E667D] px-3 py-2.5 text-white sm:col-span-2 xl:col-span-1"
-                  title={`Convertido con la tasa congelada del periodo ${kpis.fx.periodName}; los comparativos usan esa misma tasa`}
+                  title={`Convertido con la tasa congelada del periodo ${consolidated.periodName}; los comparativos usan esa misma tasa`}
                 >
                   <span className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-white/70">
                     <GlobeAltIcon className="h-3.5 w-3.5 shrink-0" />
                     <span className="truncate">Total consolidado</span>
-                    <span className="ml-auto shrink-0 rounded-md bg-white/15 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-white/90">
-                      MXN
+                    {fx && (
+                      <span className="ml-auto shrink-0 rounded-md bg-white/15 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-white/90">
+                        MXN
+                      </span>
+                    )}
+                  </span>
+                  {fx ? (
+                    <span className="text-lg font-semibold leading-tight tabular-nums">
+                      ${fx.totalMxn.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
-                  </span>
-                  <span className="text-lg font-semibold leading-tight tabular-nums">
-                    ${kpis.fx.totalMxn.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </span>
+                  ) : (
+                    // Sin importes: el avance contra todo lo que vendió el periodo anterior.
+                    <span
+                      className="flex items-baseline gap-1.5"
+                      title={`Lo vendido en el periodo como porcentaje de todo lo que vendió ${prevLabel}`}
+                    >
+                      <span className="text-lg font-semibold leading-tight tabular-nums">
+                        {consolidatedProgress.previous != null ? percent(consolidatedProgress.previous) : '—'}
+                      </span>
+                      <span className="text-[11px] text-white/70">de {prevLabel}</span>
+                    </span>
+                  )}
                   {/* Comparativos del consolidado, con la tasa del periodo actual. */}
                   <span className="flex flex-wrap gap-1">
                     <Comparison
-                      pct={growthPct(kpis.fx.totalMxn, kpis.fx.prevTotalMxn)}
+                      pct={fx ? growthPct(fx.totalMxn, fx.prevTotalMxn) : (consolidated.growth ?? null)}
                       label={prevLabel}
-                      base={kpis.fx.prevTotalMxn}
+                      base={fx?.prevTotalMxn}
                       isCurrency
                     />
                     <Comparison
-                      pct={growthPct(kpis.fx.totalMxn, kpis.fx.lastYearTotalMxn)}
+                      pct={fx ? growthPct(fx.totalMxn, fx.lastYearTotalMxn) : (consolidated.growthYoy ?? null)}
                       label={yoyLabel}
-                      base={kpis.fx.lastYearTotalMxn}
+                      base={fx?.lastYearTotalMxn}
                       isCurrency
                     />
                   </span>
                   <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-snug text-white/70">
                     {countries.length} países · tasa del periodo
-                    {kpis.fx.missing.length > 0 && (
+                    {consolidated.missing.length > 0 && (
                       <span className="inline-flex items-center rounded-full bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-medium text-amber-200">
-                        sin tasa: {kpis.fx.missing.join(', ')}
+                        sin tasa: {consolidated.missing.join(', ')}
                       </span>
                     )}
                   </span>
@@ -474,10 +537,15 @@ export default function AdminDashboard() {
       {/* Ritmo del periodo (14-nov-2026): la gráfica del Inicio de la app, con la
           venta consolidada del periodo que se esté viendo contra el periodo
           anterior y el mismo del año pasado. "Hasta hoy" usa el consolidado de
-          la tarjeta de arriba para que sea el mismo número en pantalla. */}
+          la tarjeta de arriba para que sea el mismo número en pantalla (en
+          pesos, o su avance en % para quien no ve importes). */}
       <PeriodPaceCard
         periodId={periodId}
-        consolidated={{ periodId: kpis?.period?.id, totalMxn: kpis?.fx?.totalMxn }}
+        consolidated={{
+          periodId: kpis?.period?.id,
+          totalMxn: fx?.totalMxn,
+          progressPct: amountsVisible ? undefined : consolidatedProgress,
+        }}
       />
 
       {/* Pedidos recientes, productos más vendidos y actividad reciente se
