@@ -1,5 +1,6 @@
 import api from '@/lib/axios';
 import { writeAuthCookies, clearAuthCookies } from '@/lib/auth-cookies';
+import type { InvitationRenewal } from '@/lib/invitation-renewal';
 import type { GoogleSignupBody, RegisterBody } from '@/lib/public-signup';
 
 // Types
@@ -463,6 +464,17 @@ class AuthService {
       '/auth/accept-invitation',
       data,
     );
+    return response.data;
+  }
+
+  /**
+   * Pedir un enlace nuevo desde una invitación vencida o reemplazada. El API lo
+   * manda al correo de la cuenta y contesta qué pasó (lib/invitation-renewal).
+   */
+  async renewInvitation(token: string): Promise<InvitationRenewal> {
+    const response = await api.post<InvitationRenewal>('/auth/invitation/renew', {
+      token,
+    });
     return response.data;
   }
 

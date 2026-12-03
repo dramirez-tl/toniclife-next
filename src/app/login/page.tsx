@@ -38,7 +38,6 @@ import { GoogleSignInButton } from '@/components/auth/GoogleSignInButton';
 import { GoogleSignupConfirm } from '@/components/auth/GoogleSignupConfirm';
 import {
   loginAsync,
-  logoutAsync,
   selectIsLoading,
   selectAuthError,
   selectEmailLinkRequired,
@@ -235,17 +234,9 @@ export default function LoginPage() {
         return;
       }
 
-      // Si inició sesión con usuario/legacy ID pero ya tiene correo verificado,
-      // bloquear el login y obligar a usar el correo vinculado
-      const usedEmail = trimmedId.includes('@');
-      if (!usedEmail && result.user.emailVerifiedAt && result.user.email) {
-        // Cerrar la sesión recién creada
-        dispatch(logoutAsync());
-        toast.error(t('toast.emailLinked'), { duration: 8000 });
-        setFormData({ identifier: '', password: '', remember: true });
-        return;
-      }
-
+      // Número de distribuidor o correo, indistintamente (Sistemas, 3-dic-2026).
+      // Antes, a quien ya tenía un correo vinculado se le cerraba la sesión si
+      // entraba con su número y se le pedía volver a entrar con el correo.
       toast.success(t('toast.welcome'));
       navigateAfterLogin(result.user);
     } catch {
@@ -433,7 +424,7 @@ export default function LoginPage() {
               ) : (
               <>
               <form onSubmit={handleSubmit} className="space-y-6">
-                {/* Identifier (email o usuario) */}
+                {/* Número de distribuidor, correo o usuario */}
                 <div className="space-y-1.5">
                   <Label>{t('identifierLabel')}</Label>
                   <div className="relative">
@@ -449,7 +440,11 @@ export default function LoginPage() {
                       aria-invalid={errors.identifier ? true : undefined}
                     />
                   </div>
-                  {errors.identifier && <p className="text-sm text-destructive">{errors.identifier}</p>}
+                  {errors.identifier ? (
+                    <p className="text-sm text-destructive">{errors.identifier}</p>
+                  ) : (
+                    <p className="text-xs text-gray-500">{t('identifierHelp')}</p>
+                  )}
                 </div>
 
                 {/* Password */}
