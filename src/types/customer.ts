@@ -66,6 +66,12 @@ export interface Customer {
 
   // Datos fiscales
   rfc: string | null;
+  /** Solo en la lista con `includeRfc`: el RFC de nómina cuando es otro que el de la ficha. */
+  payrollRfc?: string | null;
+  /** Solo en la lista con `includeRfc`: en cuántas OTRAS cuentas vigentes está el RFC de la ficha. */
+  rfcSharedCount?: number;
+  /** Solo en la lista con `includeRfc`: lo mismo para el RFC de nómina. */
+  payrollRfcSharedCount?: number;
   curp: string | null;
   ineNumber: string | null;
   nss: string | null;
@@ -154,6 +160,12 @@ export interface CustomerQueryParams {
   status?: CustomerStatus;
   countryId?: string;
   hasCedea?: boolean;
+  /** RFC en la lista: solo lo acepta el API a personal con permiso (ver lib/customer-rfc.ts). */
+  includeRfc?: boolean;
+  /** Solo las cuentas con ese RFC exacto (de la ficha o de nómina). */
+  rfc?: string;
+  /** Solo las cuentas cuyo RFC está en más de una cuenta. */
+  rfcRepeated?: boolean;
   sortBy?: string;
   sortOrder?: 'asc' | 'desc';
 }
