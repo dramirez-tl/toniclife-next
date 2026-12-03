@@ -2,18 +2,16 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import {
   ShoppingCartIcon,
-  ArrowLeftOnRectangleIcon,
-  ArrowRightOnRectangleIcon,
   QuestionMarkCircleIcon,
   ClipboardDocumentIcon,
   ChevronDownIcon,
 } from '@heroicons/react/24/outline';
-import { useAppDispatch, useAppSelector } from '@/store/hooks';
-import { logoutAsync, selectUser } from '@/store/slices/authSlice';
+import { useAppSelector } from '@/store/hooks';
+import { selectUser } from '@/store/slices/authSlice';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { useDistributorDashboard } from '@/hooks/useDistributor';
@@ -21,7 +19,6 @@ import { startDistributorTour } from '@/lib/distributorTour';
 import { CORE_NAV, MORE_GROUPS, COMING_SOON } from './distributorNav';
 import { useStorefrontAccess } from '@/hooks/useStorefrontAccess';
 import { useSelfInvoicingAvailable } from '@/hooks/useSelfInvoicingAvailable';
-import { DistributorLanguageToggle } from './DistributorLanguageToggle';
 
 // Anclas del tour guiado (ver distributorTour.ts).
 const CORE_TOUR_KEY: Record<string, string> = {
@@ -50,8 +47,6 @@ interface DistributorSidebarProps {
 
 export function DistributorSidebar({ onNavigate }: DistributorSidebarProps) {
   const pathname = usePathname();
-  const router = useRouter();
-  const dispatch = useAppDispatch();
   const user = useAppSelector(selectUser);
   const t = useTranslations('distributor');
   const { membersOnly } = useStorefrontAccess();
@@ -69,16 +64,6 @@ export function DistributorSidebar({ onNavigate }: DistributorSidebarProps) {
       ? Math.round(((points.personalPoints || 0) / points.personalPointsRequired) * 100)
       : 0,
   );
-
-  const handleLogout = async () => {
-    try {
-      await dispatch(logoutAsync()).unwrap();
-      toast.success(t('footer.loggedOut'));
-      router.push('/login');
-    } catch {
-      toast.error(t('footer.logoutError'));
-    }
-  };
 
   const getUserInitials = () => {
     if (!user) return 'DI';
@@ -292,10 +277,10 @@ export function DistributorSidebar({ onNavigate }: DistributorSidebarProps) {
         </div>
       </nav>
 
-      {/* Footer Actions (al fondo cuando sobra altura) */}
+      {/* Footer Actions (al fondo cuando sobra altura). El idioma, «Volver al
+          sitio» y «Cerrar sesión» viven en el menú de la cuenta de la barra
+          superior (DistributorUserMenu). */}
       <div className="mt-auto shrink-0 border-t border-white/10 p-3">
-        {/* Selector de idioma ES/EN (visible; persiste en la cuenta) */}
-        <DistributorLanguageToggle tone="dark" className="mb-1" />
         <div className="space-y-1">
           <Link
             href="/productos"
@@ -314,21 +299,6 @@ export function DistributorSidebar({ onNavigate }: DistributorSidebarProps) {
           >
             <QuestionMarkCircleIcon className="h-5 w-5" />
             <span>{t('footer.viewTutorial')}</span>
-          </button>
-          <Link
-            href="/"
-            onClick={onNavigate}
-            className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-white/70 hover:bg-white/5 hover:text-white transition-colors"
-          >
-            <ArrowLeftOnRectangleIcon className="h-5 w-5" />
-            <span>{t('footer.backToSite')}</span>
-          </Link>
-          <button
-            onClick={handleLogout}
-            className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-red-300 hover:bg-red-500/10 hover:text-red-200 transition-colors"
-          >
-            <ArrowRightOnRectangleIcon className="h-5 w-5" />
-            <span>{t('footer.logout')}</span>
           </button>
         </div>
       </div>

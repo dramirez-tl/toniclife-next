@@ -1290,6 +1290,24 @@
       "loggedOut": "Sesión cerrada correctamente",
       "logoutError": "Error al cerrar sesión"
     },
+    "navbar": {
+      "panel": "Panel del distribuidor",
+      "tickets": "Mis boletos",
+      "ticketsAriaCount": "Mis boletos ({count})",
+      "ticketsTitle": "Tus boletos",
+      "ticketsOne": "1 boleto",
+      "ticketsMany": "{count} boletos",
+      "ticketsMore": "+{count} eventos más",
+      "ticketsLoading": "Cargando tus boletos…",
+      "ticketsError": "No pudimos cargar tus boletos.",
+      "retry": "Reintentar",
+      "ticketsEmptyTitle": "Aún no tienes boletos",
+      "ticketsEmptyText": "Cuando te inviten a un evento, tu boleto aparece aquí.",
+      "seeEvents": "Ver eventos",
+      "seeTickets": "Ver mis boletos",
+      "openAccountMenu": "Abrir el menú de tu cuenta",
+      "notificationsAriaCount": "Notificaciones: {count} sin leer"
+    },
     "topnav": {
       "hello": "Hola, {name}",
       "id": "ID {code}",

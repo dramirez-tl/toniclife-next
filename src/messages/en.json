@@ -1290,6 +1290,24 @@
       "loggedOut": "Signed out successfully",
       "logoutError": "Error signing out"
     },
+    "navbar": {
+      "panel": "Distributor panel",
+      "tickets": "My tickets",
+      "ticketsAriaCount": "My tickets ({count})",
+      "ticketsTitle": "Your tickets",
+      "ticketsOne": "1 ticket",
+      "ticketsMany": "{count} tickets",
+      "ticketsMore": "+{count} more events",
+      "ticketsLoading": "Loading your tickets…",
+      "ticketsError": "We couldn't load your tickets.",
+      "retry": "Try again",
+      "ticketsEmptyTitle": "You don't have tickets yet",
+      "ticketsEmptyText": "When you're invited to an event, your ticket shows up here.",
+      "seeEvents": "See events",
+      "seeTickets": "See my tickets",
+      "openAccountMenu": "Open your account menu",
+      "notificationsAriaCount": "Notifications: {count} unread"
+    },
     "topnav": {
       "hello": "Hi, {name}",
       "id": "ID {code}",

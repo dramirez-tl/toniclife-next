@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import { AuthGuard } from '@/components/auth/AuthGuard';
 import { DistributorSidebar } from '@/components/distributor/DistributorSidebar';
 import { DistributorTopNav } from '@/components/distributor/DistributorTopNav';
+import { DistributorNavbar } from '@/components/distributor/DistributorNavbar';
 import { DistributorMoreMenu } from '@/components/distributor/DistributorMoreMenu';
 import { ComingSoon } from '@/components/distributor/ComingSoon';
 import { DistributorTour } from '@/components/distributor/DistributorTour';
@@ -129,6 +130,11 @@ export default function DistributorLayout({
 
         {/* Main content */}
         <div className="md:pl-64">
+          {/* Tablet y escritorio: barra superior con sus boletos, sus
+              notificaciones y el menú de su cuenta (foto, configuración). */}
+          <div className="hidden md:block">
+            <DistributorNavbar />
+          </div>
           <main className="p-4 lg:p-6">
             <OnboardingGate>
               {comingSoonTitle ? <ComingSoon title={comingSoonTitle} /> : children}
