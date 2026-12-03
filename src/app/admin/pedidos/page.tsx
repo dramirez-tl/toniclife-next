@@ -373,6 +373,12 @@ function PedidosContent() {
           order.customer ? (
             <div>
               <p className="font-medium text-gray-900 text-sm">
+                {/* Número del titular: es con lo que el personal busca y reconoce. */}
+                {order.customer.customerNumber ? (
+                  <span className="mr-1.5 font-mono text-xs font-normal text-gray-500">
+                    #{order.customer.customerNumber}
+                  </span>
+                ) : null}
                 {order.customer.firstName} {order.customer.lastName}
               </p>
               <p className="text-xs text-gray-500">{order.customer.email}</p>
@@ -734,7 +740,8 @@ function PedidosContent() {
                       <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
                       <input
                         type="text"
-                        placeholder="Buscar por número de orden o email..."
+                        placeholder="Folio, número o nombre del distribuidor, o correo..."
+                        title="Busca por el folio del pedido, o por el número, el nombre o el correo del distribuidor: el titular o quien lo pagó."
                         value={searchInput}
                         onChange={(e) => setSearchInput(e.target.value)}
                         onKeyDown={(e) => {
