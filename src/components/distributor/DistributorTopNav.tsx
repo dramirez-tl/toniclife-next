@@ -15,6 +15,7 @@ import { useDistributorDashboard } from '@/hooks/useDistributor';
 import { startDistributorTour } from '@/lib/distributorTour';
 import { RankMedal } from './RankMedal';
 import { CORE_NAV } from './distributorNav';
+import { EventTicketsButton } from './EventTicketsButton';
 
 // Anclas del tour guiado móvil (ver distributorTour.ts).
 const CORE_TOUR_KEY: Record<string, string> = {
@@ -72,6 +73,8 @@ export function DistributorTopNav({ onOpenMore }: DistributorTopNavProps) {
           >
             <QuestionMarkCircleIcon className="h-5 w-5" />
           </button>
+          {/* Sus boletos de eventos, de un vistazo (igual que en escritorio). */}
+          <EventTicketsButton tone="dark" />
           <Link
             href="/distribuidor/notificaciones"
             className="rounded-full p-2 transition-colors hover:bg-white/10"
