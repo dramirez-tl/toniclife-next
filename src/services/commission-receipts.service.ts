@@ -3,7 +3,14 @@
 // Backend: /billing/commission-receipts (permiso commissions:validate).
 import api from '@/lib/api';
 import { saveBlob } from '@/lib/download';
-import type { CommissionReceiptStampResult, CommissionReceiptsList } from '@/types/commission-receipts';
+import type {
+  CommissionPaymentItem,
+  CommissionPaymentsImportResult,
+  CommissionPaymentsResult,
+  CommissionReceiptStampResult,
+  CommissionReceiptsList,
+  ImportCommissionPaymentsPayload,
+} from '@/types/commission-receipts';
 
 class CommissionReceiptsService {
   /** Comisiones ASIMILADOS del periodo con su pago registrado y su recibo. */
@@ -20,6 +27,48 @@ class CommissionReceiptsService {
       paymentId,
       ...(sendEmail ? { sendEmail: true } : {}),
     });
+    return data;
+  }
+
+  /**
+   * Registra depósitos ya hechos (uno o varios). Sin `apply` solo devuelve qué
+   * pasaría con cada renglón. Los importes los pone el servidor (los calculados).
+   */
+  async registerPayments(
+    periodNumber: number,
+    items: CommissionPaymentItem[],
+    options: { apply?: boolean; reference?: string } = {},
+  ): Promise<CommissionPaymentsResult> {
+    const { data } = await api.post<CommissionPaymentsResult>('/billing/commission-receipts/payments', {
+      periodNumber,
+      items,
+      ...(options.apply ? { apply: true } : {}),
+      ...(options.reference ? { reference: options.reference } : {}),
+    });
+    return data;
+  }
+
+  /** Carga masiva desde el Excel de Tesorería: vista previa o, con `apply`, registro. */
+  async importPayments(payload: ImportCommissionPaymentsPayload): Promise<CommissionPaymentsImportResult> {
+    const form = new FormData();
+    form.append('file', payload.file);
+    form.append('periodNumber', String(payload.periodNumber));
+    if (payload.sheet) form.append('sheet', payload.sheet);
+    if (payload.paidAt) form.append('paidAt', payload.paidAt);
+    if (payload.reference) form.append('reference', payload.reference);
+    if (payload.apply) {
+      form.append('apply', 'true');
+      if (typeof payload.expectedOk === 'number') form.append('expectedOk', String(payload.expectedOk));
+    }
+    const { data } = await api.post<CommissionPaymentsImportResult>('/billing/commission-receipts/payments/import', form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return data;
+  }
+
+  /** Quita un pago registrado por error (solo sin recibo vigente y sin haber pasado a «Pagada»). */
+  async revertPayment(paymentId: string, reason: string): Promise<{ id: string; reverted: true }> {
+    const { data } = await api.post<{ id: string; reverted: true }>(`/billing/commission-receipts/payments/${paymentId}/revert`, { reason });
     return data;
   }
 

@@ -12,6 +12,12 @@
 // rechazada por el SAT) y se trabaja renglón por renglón: completar sus datos
 // en el panel lateral, timbrar o reintentar y bajar el PDF/XML.
 //
+// 3-dic-2026 (Diego: "el proceso de pagos de comisiones, tanto de forma
+// individual uno por uno como de forma masiva"): el depósito también se anota
+// aquí. «Registrar pago» en el renglón sin pago, «Subir Excel de pagos» para el
+// archivo completo de Tesorería y «Quitar pago» si se registró por error. Sin
+// pago registrado no hay recibo que timbrar.
+//
 // La lista del periodo llega completa en una llamada (miles de renglones): el
 // buscador, los filtros y la paginación son del navegador, y sus valores viven
 // en la URL (los maneja la página: search, recibo, page, limit).
@@ -21,7 +27,7 @@ import Link from 'next/link';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Loader2 } from 'lucide-react';
-import { ExclamationTriangleIcon, MagnifyingGlassIcon, ReceiptPercentIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { ArrowUpTrayIcon, ExclamationTriangleIcon, MagnifyingGlassIcon, ReceiptPercentIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -32,6 +38,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useStampCommissionReceipt } from '@/hooks/useCommissionReceipts';
 import { apiErrorMessage } from '@/lib/api-error';
+import { canRegisterPayment, canRevertPayment } from '@/lib/treasury/commission-payments';
 import type { SettlementProgress } from '@/lib/treasury/external-settlement';
 import { satRejectionHint } from '@/lib/treasury/payroll-receiver';
 import {
@@ -53,6 +60,8 @@ import {
 } from '@/lib/treasury/commission-receipts';
 import { commissionReceiptsService } from '@/services/commission-receipts.service';
 import type { CommissionReceiptRow, CommissionReceiptsList } from '@/types/commission-receipts';
+import { RegisterCommissionPaymentDialog, RevertCommissionPaymentDialog } from './CommissionPaymentDialogs';
+import { ImportCommissionPaymentsDialog } from './ImportCommissionPaymentsDialog';
 import type { PayrollReceiverStampContext } from './PayrollReceiverPanel';
 import { PayrollReceiverSheet } from './PayrollReceiverSheet';
 import { SettlePaidButton } from './SettlePaidDialog';
@@ -235,6 +244,16 @@ export function CommissionReceiptsPanel({
   const [confirm, setConfirm] = useState<ConfirmState>(null);
   const [sendEmail, setSendEmail] = useState(false);
   const [fiscalTarget, setFiscalTarget] = useState<FiscalTarget | null>(null);
+  // Registro del depósito: uno por uno, quitar uno mal registrado y carga masiva.
+  const [registerTarget, setRegisterTarget] = useState<CommissionReceiptRow | null>(null);
+  const [revertTarget, setRevertTarget] = useState<CommissionReceiptRow | null>(null);
+  // Cada apertura monta el diálogo de nuevo (key): arranca sin archivo ni vista previa.
+  const [importKey, setImportKey] = useState(0);
+  const [importOpen, setImportOpen] = useState(false);
+
+  // El periodo de la lista dice si ya cerró: antes del cierre no se registra ningún pago.
+  const period = query.data?.period;
+  const periodClosed = period?.isClosed === true;
 
   const allRows = useMemo(() => query.data?.rows ?? [], [query.data]);
   const searched = useMemo(() => (search ? allRows.filter((r) => receiptRowMatches(search, r)) : allRows), [allRows, search]);
@@ -397,9 +416,33 @@ export function CommissionReceiptsPanel({
                 {r.payment.reference}
               </p>
             )}
+            {canValidate && canRevertPayment(r) && (
+              <button
+                type="button"
+                onClick={() => setRevertTarget(r)}
+                disabled={busy}
+                className="text-xs text-muted-foreground underline-offset-2 hover:text-destructive hover:underline disabled:opacity-50"
+                title="Si el pago se registró por error (otra fecha u otro distribuidor)"
+              >
+                Quitar pago
+              </button>
+            )}
           </div>
         ) : (
-          <span className="text-xs italic text-muted-foreground">Sin pago registrado</span>
+          <div className="space-y-0.5">
+            <span className="block text-xs italic text-muted-foreground">Sin pago registrado</span>
+            {canValidate && canRegisterPayment(r, period) && (
+              <button
+                type="button"
+                onClick={() => setRegisterTarget(r)}
+                disabled={busy}
+                className="text-xs font-semibold text-[#3E667D] hover:underline disabled:opacity-50"
+                title="Anotar la fecha en que se depositó esta comisión, para poder timbrar su recibo"
+              >
+                Registrar pago
+              </button>
+            )}
+          </div>
         ),
     },
     {
@@ -546,14 +589,32 @@ export function CommissionReceiptsPanel({
               </div>
             </div>
             {canValidate && (
-              <Button
-                onClick={() => openConfirm({ kind: 'batch', rows: readyRows })}
-                disabled={busy || readyRows.length === 0}
-                title="Emite, uno por uno, los recibos de las comisiones pagadas con datos completos que se ven con la búsqueda y el filtro actuales"
-              >
-                {batchProgress ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden /> : <ReceiptPercentIcon className="mr-2 h-4 w-4" aria-hidden />}
-                {batchProgress ? `Timbrando ${batchProgress}…` : `Timbrar las listas (${formatInt(readyRows.length)})`}
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setImportKey((k) => k + 1);
+                    setImportOpen(true);
+                  }}
+                  disabled={busy || !periodClosed}
+                  title={
+                    periodClosed
+                      ? 'Registra de una vez los depósitos del Excel con el que pagaste las comisiones'
+                      : 'Los pagos se registran cuando el periodo ya cerró'
+                  }
+                >
+                  <ArrowUpTrayIcon className="mr-2 h-4 w-4" aria-hidden />
+                  Subir Excel de pagos
+                </Button>
+                <Button
+                  onClick={() => openConfirm({ kind: 'batch', rows: readyRows })}
+                  disabled={busy || readyRows.length === 0}
+                  title="Emite, uno por uno, los recibos de las comisiones pagadas con datos completos que se ven con la búsqueda y el filtro actuales"
+                >
+                  {batchProgress ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden /> : <ReceiptPercentIcon className="mr-2 h-4 w-4" aria-hidden />}
+                  {batchProgress ? `Timbrando ${batchProgress}…` : `Timbrar las listas (${formatInt(readyRows.length)})`}
+                </Button>
+              </div>
             )}
           </div>
           <div className="inline-flex flex-wrap gap-1 rounded-lg border border-gray-200 bg-gray-50 p-1 text-xs font-medium" role="tablist" aria-label="Situación del recibo">
@@ -618,7 +679,10 @@ export function CommissionReceiptsPanel({
           )}
           <p className="mt-3 text-xs text-muted-foreground">
             Solo comisiones en régimen de asimilados y en pesos: los demás regímenes emiten su propio CFDI. Los importes de un pago registrado son los que se congelaron al
-            registrarlo.
+            registrarlo.{' '}
+            {period && !periodClosed
+              ? `${periodName} sigue abierto: sus pagos se registran después del cierre.`
+              : 'Para anotar un depósito usa «Registrar pago» en su renglón o «Subir Excel de pagos».'}
           </p>
         </CardContent>
       </Card>
@@ -656,7 +720,7 @@ export function CommissionReceiptsPanel({
             <Checkbox checked={sendEmail} onCheckedChange={(v) => setSendEmail(v === true)} className="mt-0.5" aria-label="Enviar el recibo por correo" />
             <span>
               Enviar el PDF por correo {confirm?.kind === 'batch' ? 'a cada distribuidor' : 'al distribuidor'}.
-              <span className="block text-xs text-muted-foreground">Apagado: los recibos de octubre se timbraron sin enviar correo.</span>
+              <span className="block text-xs text-muted-foreground">Si no lo marcas, el recibo se timbra sin enviarle correo.</span>
             </span>
           </label>
           <DialogFooter>
@@ -669,6 +733,10 @@ export function CommissionReceiptsPanel({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <RegisterCommissionPaymentDialog row={registerTarget} period={period} onClose={() => setRegisterTarget(null)} />
+      <RevertCommissionPaymentDialog row={revertTarget} onClose={() => setRevertTarget(null)} />
+      <ImportCommissionPaymentsDialog key={importKey} open={importOpen} onOpenChange={setImportOpen} period={period} />
 
       <PayrollReceiverSheet
         customerId={fiscalTarget?.customerId ?? null}
