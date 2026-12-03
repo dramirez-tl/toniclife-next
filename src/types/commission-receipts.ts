@@ -71,6 +71,103 @@ export interface CommissionReceiptsList {
   rows: CommissionReceiptRow[];
 }
 
+// ---------------- Registro de pagos (uno por uno y desde Excel) ----------------
+
+/** Qué pasó (o pasaría) con un renglón al registrar su pago. */
+export type CommissionPaymentItemStatus =
+  | 'ok'
+  | 'not_found'
+  | 'duplicate'
+  | 'already_registered'
+  | 'cancelled'
+  | 'not_asimilados'
+  | 'not_mxn'
+  | 'no_amount'
+  | 'amount_mismatch'
+  | 'bad_date';
+
+export interface CommissionPaymentResultRow {
+  customerNumber: string;
+  /** Nombre del distribuidor; null si el ID no tiene comisión en el periodo. */
+  customerName?: string | null;
+  /** Renglón del Excel (solo en la carga masiva). */
+  row?: number;
+  status: CommissionPaymentItemStatus;
+  /** Por qué no se registra (null cuando sí). */
+  message: string | null;
+  paidAt: string;
+  /** Importes calculados por el sistema (los que se guardan). */
+  subtotal: number;
+  isr: number;
+  total: number;
+  /** Id del pago cuando quedó registrado. */
+  paymentId: string | null;
+}
+
+export interface CommissionPaymentsResult {
+  /** false = fue solo vista previa. */
+  applied: boolean;
+  period: CommissionReceiptPeriod;
+  summary: {
+    received: number;
+    ok: number;
+    registered: number;
+    rejected: number;
+    subtotal: number;
+    isr: number;
+    total: number;
+  };
+  rows: CommissionPaymentResultRow[];
+}
+
+/** Un depósito a registrar. Los importes NO se capturan: se guardan los del sistema. */
+export interface CommissionPaymentItem {
+  customerNumber: string;
+  /** Día del depósito (YYYY-MM-DD). */
+  paidAt: string;
+  reference?: string;
+}
+
+/** Texto del encabezado que se tomó para cada dato del Excel (null = no viene). */
+export interface CommissionImportColumns {
+  id: string;
+  paidAt: string | null;
+  subtotal: string | null;
+  isr: string | null;
+  net: string | null;
+  reference: string | null;
+}
+
+export interface CommissionPaymentsImportFile {
+  name: string;
+  sheet: string;
+  sheets: string[];
+  /** 0 = la hoja no trae encabezado reconocible. */
+  headerRow: number;
+  columns: CommissionImportColumns;
+  /** Renglones con ID que se leyeron. */
+  read: number;
+  /** Renglones con algo en la columna del ID que no es un número de distribuidor. */
+  invalid: { row: number; reason: string }[];
+}
+
+export interface CommissionPaymentsImportResult extends CommissionPaymentsResult {
+  file: CommissionPaymentsImportFile;
+}
+
+export interface ImportCommissionPaymentsPayload {
+  periodNumber: number;
+  file: File;
+  sheet?: string;
+  /** Fecha del depósito para los renglones que no traen la suya. */
+  paidAt?: string;
+  reference?: string;
+  /** true = registra; sin él solo vista previa. */
+  apply?: boolean;
+  /** Cuántos dijo la vista previa que se registrarían (obligatorio al aplicar). */
+  expectedOk?: number;
+}
+
 /** Resultado de un intento de timbrado. */
 export interface CommissionReceiptStampResult {
   invoiceId: string;

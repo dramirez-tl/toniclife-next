@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { applyStampResult } from '@/lib/treasury/commission-receipts';
 import { commissionReceiptsService } from '@/services/commission-receipts.service';
-import type { CommissionReceiptsList } from '@/types/commission-receipts';
+import type { CommissionPaymentItem, CommissionReceiptsList, ImportCommissionPaymentsPayload } from '@/types/commission-receipts';
 
 export const commissionReceiptKeys = {
   // usePayrollReceiver invalida esta raíz al guardar datos fiscales.
@@ -19,6 +19,43 @@ export function useCommissionReceipts(periodNumber: number | undefined, enabled 
     enabled: enabled && typeof periodNumber === 'number' && periodNumber > 0,
     staleTime: 30 * 1000,
     retry: false,
+  });
+}
+
+/**
+ * Registrar depósitos ya hechos (uno por uno). Solo al aplicar cambia la lista:
+ * la vista previa no invalida nada.
+ */
+export function useRegisterCommissionPayments(periodNumber: number | undefined) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ items, apply, reference }: { items: CommissionPaymentItem[]; apply?: boolean; reference?: string }) =>
+      commissionReceiptsService.registerPayments(periodNumber!, items, { apply, reference }),
+    onSuccess: (result) => {
+      if (result.applied) void queryClient.invalidateQueries({ queryKey: commissionReceiptKeys.all });
+    },
+  });
+}
+
+/** Carga masiva desde el Excel de Tesorería (vista previa o registro). */
+export function useImportCommissionPayments() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: ImportCommissionPaymentsPayload) => commissionReceiptsService.importPayments(payload),
+    onSuccess: (result) => {
+      if (result.applied) void queryClient.invalidateQueries({ queryKey: commissionReceiptKeys.all });
+    },
+  });
+}
+
+/** Quitar un pago registrado por error. */
+export function useRevertCommissionPayment() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ paymentId, reason }: { paymentId: string; reason: string }) => commissionReceiptsService.revertPayment(paymentId, reason),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: commissionReceiptKeys.all });
+    },
   });
 }
 

@@ -7,10 +7,11 @@ import Image from 'next/image';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import {
+  ArrowRightEndOnRectangleIcon,
   CheckCircleIcon,
   ClipboardDocumentIcon,
-  EnvelopeIcon,
   CreditCardIcon,
+  InformationCircleIcon,
   UserGroupIcon,
 } from '@heroicons/react/24/outline';
 import { toast } from 'sonner';
@@ -25,16 +26,25 @@ function RegistroExitosoContent() {
     toast.success('Código copiado al portapapeles');
   };
 
+  // Lo que de verdad pasa después del registro (3-dic-2026): el sistema NO manda
+  // ningún correo con instrucciones; la cuenta ya quedó creada con la contraseña
+  // que la persona definió, y al entrar se le lleva a comprar su kit. Antes esta
+  // página prometía un correo que nunca llegaba.
   const steps = [
     {
+      icon: ArrowRightEndOnRectangleIcon,
+      title: 'Inicia sesión',
+      description: 'Entra con tu correo y la contraseña que acabas de definir.',
+    },
+    {
       icon: CreditCardIcon,
-      title: 'Realiza el pago de tu kit',
-      description: 'Recibirás instrucciones de pago en tu correo electrónico.',
+      title: 'Compra tu kit de inscripción',
+      description: 'Al entrar te llevamos a elegir y pagar tu kit.',
     },
     {
       icon: CheckCircleIcon,
       title: 'Confirmación de pago',
-      description: 'Una vez confirmado tu pago, activaremos tu cuenta de distribuidor.',
+      description: 'Cuando tu pago se confirme activamos tu cuenta de distribuidor y te avisamos por correo.',
     },
     {
       icon: UserGroupIcon,
@@ -135,13 +145,13 @@ function RegistroExitosoContent() {
               </div>
             </div>
 
-            {/* Email Notice */}
+            {/* Qué sigue: la cuenta ya existe, no hay que esperar ningún correo */}
             <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6">
               <div className="flex gap-3">
-                <EnvelopeIcon className="h-5 w-5 text-blue-500 flex-shrink-0 mt-0.5" />
+                <InformationCircleIcon className="h-5 w-5 text-blue-500 flex-shrink-0 mt-0.5" />
                 <div>
                   <p className="text-sm text-blue-700">
-                    <strong>Revisa tu correo electrónico.</strong> Te hemos enviado las instrucciones para completar el pago de tu kit y activar tu cuenta.
+                    <strong>Tu cuenta ya está creada.</strong> No necesitas esperar ningún correo: inicia sesión con tu correo y la contraseña que definiste para comprar tu kit y activar tu cuenta.
                   </p>
                 </div>
               </div>

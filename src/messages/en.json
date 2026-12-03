@@ -1081,8 +1081,9 @@
     "storeNotice": "The online store is exclusive to distributors: sign in with your account to see your prices and buy. After signing in you return to where you were.",
     "title": "Sign in",
     "subtitle": "Sign in with your authorized credentials to access the platform.",
-    "identifierLabel": "Email or username",
-    "identifierPlaceholder": "you@email.com or your username",
+    "identifierLabel": "Distributor number or email",
+    "identifierPlaceholder": "E.g. 2027162 or you@email.com",
+    "identifierHelp": "Distributors: your distributor number or your email. Staff: your email or username.",
     "passwordLabel": "Password",
     "remember": "Remember me",
     "forgot": "Forgot your password?",
@@ -1099,8 +1100,7 @@
       "passwordRequired": "Password is required"
     },
     "toast": {
-      "welcome": "Welcome back!",
-      "emailLinked": "Your account already has a linked email. Please sign in with your email address."
+      "welcome": "Welcome back!"
     },
     "google": {
       "or": "or",

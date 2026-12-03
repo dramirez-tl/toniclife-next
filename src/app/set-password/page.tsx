@@ -23,6 +23,13 @@ import {
   type InvitationStatus,
 } from '@/services/auth.service';
 import { resolvePortal } from '@/lib/auth-roles';
+import {
+  RENEWAL_FAILED_NOTICE,
+  RENEW_INVITATION_LABEL,
+  renewalNotice,
+  staleInvitationIntro,
+  type RenewalNotice,
+} from '@/lib/invitation-renewal';
 
 // Portal tras el auto-login: por CATEGORÍA del rol vía el clasificador único
 // (lib/auth-roles.ts) — sin listas locales de códigos de rol. Un set-password
@@ -104,6 +111,84 @@ function InfoScreen({
           <Link href={ctaHref}>
             <Button variant={tone === 'success' ? 'default' : 'outline'} className="w-full">
               {ctaLabel}
+            </Button>
+          </Link>
+        </CardContent>
+      </Card>
+    </Shell>
+  );
+}
+
+// Enlace vencido o reemplazado (3-dic-2026): en vez de "pide al administrador",
+// la persona pide uno nuevo aquí mismo. El API lo manda al correo de la cuenta.
+function StaleInvitationScreen({
+  token,
+  kind,
+  onStatus,
+}: {
+  token: string;
+  kind: 'expired' | 'revoked';
+  /** El enlace todavía sirve (valid) o la cuenta ya está activada (accepted). */
+  onStatus: (status: 'valid' | 'accepted') => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<RenewalNotice | null>(null);
+  const intro = staleInvitationIntro(kind);
+
+  const requestNewLink = async () => {
+    setBusy(true);
+    try {
+      const renewal = await authService.renewInvitation(token);
+      if (renewal.result === 'valid' || renewal.result === 'accepted') {
+        onStatus(renewal.result);
+        return;
+      }
+      setNotice(renewalNotice(renewal));
+    } catch {
+      setNotice(RENEWAL_FAILED_NOTICE);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const sent = notice?.tone === 'success';
+  const Icon = sent ? CheckCircleIcon : ExclamationTriangleIcon;
+  const tone = sent
+    ? { bg: 'bg-emerald-100', fg: 'text-emerald-600' }
+    : notice?.tone === 'error'
+      ? { bg: 'bg-red-100', fg: 'text-red-500' }
+      : { bg: 'bg-amber-100', fg: 'text-amber-600' };
+
+  return (
+    <Shell>
+      <Card>
+        <CardContent className="p-8 text-center">
+          <div
+            className={`w-16 h-16 ${tone.bg} rounded-full flex items-center justify-center mx-auto mb-6`}
+          >
+            <Icon className={`h-10 w-10 ${tone.fg}`} />
+          </div>
+          <h2 className="text-2xl font-bold text-gray-900 mb-2">
+            {notice?.title ?? intro.title}
+          </h2>
+          <p className="text-gray-600 mb-6" role={notice ? 'status' : undefined}>
+            {notice?.message ?? intro.message}
+          </p>
+          {(!notice || notice.canRetry) && (
+            <Button
+              type="button"
+              variant="default"
+              className="w-full mb-3"
+              disabled={busy}
+              onClick={requestNewLink}
+            >
+              {busy && <Loader2 className="mr-2 size-4 animate-spin" />}
+              {busy ? 'Enviando...' : RENEW_INVITATION_LABEL}
+            </Button>
+          )}
+          <Link href="/login">
+            <Button variant="outline" className="w-full">
+              Volver al login
             </Button>
           </Link>
         </CardContent>
@@ -247,40 +332,24 @@ function SetPasswordForm() {
       <InfoScreen
         tone="success"
         title="¡Tu cuenta ya está activada!"
-        message="Este paso ya fue completado. Inicia sesión con tu correo y la contraseña que definiste."
+        message="Este paso ya fue completado. Inicia sesión con tu número de distribuidor o tu correo y la contraseña que definiste."
         ctaLabel="Ir a iniciar sesión"
       />
     );
   }
 
-  if (status === 'expired') {
+  if ((status === 'expired' || status === 'revoked') && token) {
     return (
-      <InfoScreen
-        tone="warning"
-        title="El enlace expiró"
-        message="Tu invitación ya venció. Pide al administrador que te reenvíe una nueva invitación."
-        ctaLabel="Volver al login"
-      />
+      <StaleInvitationScreen token={token} kind={status} onStatus={setStatus} />
     );
   }
 
-  if (status === 'revoked') {
-    return (
-      <InfoScreen
-        tone="warning"
-        title="Invitación cancelada"
-        message="Esta invitación fue cancelada o reemplazada por una más reciente. Revisa tu correo o pide una nueva al administrador."
-        ctaLabel="Volver al login"
-      />
-    );
-  }
-
-  if (status === 'invalid') {
+  if (status === 'invalid' || status === 'expired' || status === 'revoked') {
     return (
       <InfoScreen
         tone="error"
         title="Enlace inválido"
-        message="El enlace de invitación es inválido. Pide al administrador que te reenvíe la invitación."
+        message="El enlace de invitación no es válido. Ábrelo completo desde tu correo, o pide a tu patrocinador, a tu sucursal o a Soporte que te reenvíen la invitación."
         ctaLabel="Volver al login"
       />
     );

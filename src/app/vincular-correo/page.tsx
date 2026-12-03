@@ -251,7 +251,7 @@ export default function VincularCorreoPage() {
                   <div className="rounded-2xl border border-blue-100 bg-blue-50/50 p-4">
                     <p className="text-sm text-gray-700">
                       Para completar la migración de tu cuenta, necesitamos vincular
-                      un correo electrónico real. Este será tu nuevo método de inicio de sesión.
+                      un correo electrónico real. Después podrás entrar con ese correo o con tu número de distribuidor, y con él recuperas tu contraseña si la olvidas.
                     </p>
                   </div>
 
