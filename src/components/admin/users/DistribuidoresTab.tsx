@@ -39,6 +39,7 @@ import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { getMlmTypeConfig } from '@/lib/mlmType';
+import { canSeeRfcInList, isRfcUnsupportedError, rfcLines, rfcListParams, rfcSharedLabel, rfcSharedTitle } from '@/lib/customer-rfc';
 
 type BadgeVariant = 'default' | 'secondary' | 'success' | 'info' | 'warning' | 'destructive' | 'outline';
 
@@ -76,6 +77,12 @@ export function DistribuidoresTab() {
     userPermissions.includes('*');
   const canEditCustomers = hasPerm('customers:update');
   const canResendInvite = hasPerm('users:create');
+  // RFC en la lista (3-dic-2026): columna, señal de "también en N cuentas",
+  // búsqueda y filtro. Solo para quien edita fichas o trabaja datos fiscales
+  // (el API aplica el mismo candado). Con un servidor anterior, que rechaza
+  // los parámetros que no conoce, la pantalla sigue como antes.
+  const [rfcSupported, setRfcSupported] = useState(true);
+  const showRfc = canSeeRfcInList(userRoles, userPermissions) && rfcSupported;
 
   // Estado interno (no URL) para no chocar con los filtros del tab de usuarios
   const [searchInput, setSearchInput] = useState('');
@@ -87,6 +94,9 @@ export function DistribuidoresTab() {
   const [filterStatus, setFilterStatus] = useState<CustomerStatus | 'all'>('all');
   const [filterCountry, setFilterCountry] = useState('all');
   const [filterCedea, setFilterCedea] = useState('all');
+  // RFC exacto que se está viendo (al tocar "También en N cuentas") y filtro de repetidos.
+  const [rfcFilter, setRfcFilter] = useState('');
+  const [filterRfc, setFilterRfc] = useState('all');
   const [sortBy, setSortBy] = useState('createdAt');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   const [pageSize, setPageSize] = useState(10);
@@ -119,9 +129,11 @@ export function DistribuidoresTab() {
     search: searchQuery || undefined,
     customerNumber: customerNumberQuery || undefined,
     countryId: filterCountry !== 'all' ? filterCountry : undefined,
+    // Los totales siguen a la búsqueda por RFC y a sus filtros, igual que la lista.
+    ...rfcListParams({ enabled: showRfc, rfc: rfcFilter, onlyRepeated: filterRfc === 'repeated' }),
     limit: 1,
     page: 1,
-  }), [searchQuery, customerNumberQuery, filterCountry]);
+  }), [searchQuery, customerNumberQuery, filterCountry, showRfc, rfcFilter, filterRfc]);
 
   const activeStatsParams = useMemo(() => ({ ...baseStatsParams, status: 'active' as CustomerStatus }), [baseStatsParams]);
   const distributorStatsParams = useMemo(() => ({ ...baseStatsParams, customerType: 'distributor' }), [baseStatsParams]);
@@ -159,8 +171,17 @@ export function DistribuidoresTab() {
     };
     if (filterCedea === 'yes') params.hasCedea = true;
     if (filterCedea === 'no') params.hasCedea = false;
-    dispatch(fetchCustomers(params as never));
-  }, [dispatch, currentPage, pageSize, searchQuery, customerNumberQuery, filterType, filterStatus, filterCountry, filterCedea, sortBy, sortOrder]);
+    Object.assign(params, rfcListParams({ enabled: showRfc, rfc: rfcFilter, onlyRepeated: filterRfc === 'repeated' }));
+    void dispatch(fetchCustomers(params as never)).then((action) => {
+      // Servidor anterior a este cambio: rechaza los parámetros de RFC. Se
+      // apagan y la lista se vuelve a pedir sola, como antes.
+      if (showRfc && fetchCustomers.rejected.match(action) && isRfcUnsupportedError(action.payload)) {
+        setRfcFilter('');
+        setFilterRfc('all');
+        setRfcSupported(false);
+      }
+    });
+  }, [dispatch, currentPage, pageSize, searchQuery, customerNumberQuery, filterType, filterStatus, filterCountry, filterCedea, sortBy, sortOrder, showRfc, rfcFilter, filterRfc]);
 
   useEffect(() => {
     loadCustomers();
@@ -181,13 +202,38 @@ export function DistribuidoresTab() {
     setFilterStatus('all');
     setFilterCountry('all');
     setFilterCedea('all');
+    setRfcFilter('');
+    setFilterRfc('all');
     setSortBy('createdAt');
     setSortOrder('desc');
     setCurrentPage(1);
   };
 
+  // "También en N cuentas": ver JUNTAS todas las cuentas con ese RFC. Se quitan
+  // los demás filtros para que no se esconda ninguna (p. ej. una inactiva).
+  const showAccountsWithRfc = (rfc: string) => {
+    setSearchInput('');
+    setSearchQuery('');
+    setCustomerNumberInput('');
+    setCustomerNumberQuery('');
+    setFilterType('all');
+    setFilterStatus('all');
+    setFilterCountry('all');
+    setFilterCedea('all');
+    setFilterRfc('all');
+    setRfcFilter(rfc);
+    setCurrentPage(1);
+  };
+
   const hasActiveFilters = Boolean(
-    searchQuery || customerNumberQuery || filterType !== 'all' || filterStatus !== 'all' || filterCountry !== 'all' || filterCedea !== 'all',
+    searchQuery ||
+      customerNumberQuery ||
+      filterType !== 'all' ||
+      filterStatus !== 'all' ||
+      filterCountry !== 'all' ||
+      filterCedea !== 'all' ||
+      rfcFilter ||
+      filterRfc !== 'all',
   );
 
   const handleConfirmDelete = async () => {
@@ -260,6 +306,41 @@ export function DistribuidoresTab() {
         </span>
       ),
     },
+    ...(showRfc
+      ? [
+          {
+            key: 'rfc',
+            header: 'RFC',
+            render: (customer: Customer) => {
+              const lines = rfcLines(customer);
+              if (lines.length === 0) return <span className="text-sm text-muted-foreground">-</span>;
+              return (
+                <div className="flex flex-col gap-1.5">
+                  {lines.map((line) => (
+                    <div key={line.kind} className="flex flex-col items-start gap-0.5">
+                      <span className="font-mono text-sm text-foreground">
+                        {line.kind === 'nomina' && <span className="mr-1 font-sans text-xs text-muted-foreground">Nómina:</span>}
+                        {line.value}
+                      </span>
+                      {line.shared > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => showAccountsWithRfc(line.value)}
+                          title={rfcSharedTitle(line)}
+                          className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-100"
+                        >
+                          <ExclamationTriangleIcon className="h-3 w-3" />
+                          {rfcSharedLabel(line.shared)}
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              );
+            },
+          } satisfies DataTableColumn<Customer>,
+        ]
+      : []),
     {
       key: 'sponsor',
       header: 'Patrocinador',
@@ -443,7 +524,7 @@ export function DistribuidoresTab() {
                 <MagnifyingGlassIcon className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
                 <input
                   type="text"
-                  placeholder="Buscar por nombre, email o código..."
+                  placeholder={showRfc ? 'Buscar por nombre, email, código o RFC...' : 'Buscar por nombre, email o código...'}
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}
                   onKeyDown={(e) => {
@@ -537,6 +618,19 @@ export function DistribuidoresTab() {
               />
             </div>
 
+            {showRfc && (
+              <div className="lg:col-span-2">
+                <SearchableSelect
+                  options={[{ value: 'repeated', label: 'Solo RFC repetidos' }]}
+                  value={filterRfc}
+                  onChange={(v) => { setFilterRfc(v); setCurrentPage(1); }}
+                  allLabel="RFC: Todos"
+                  allValue="all"
+                  className="w-full"
+                />
+              </div>
+            )}
+
             <div className="lg:col-span-2">
               <SearchableSelect
                 options={[
@@ -557,6 +651,24 @@ export function DistribuidoresTab() {
               />
             </div>
           </div>
+
+          {showRfc && rfcFilter && (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              <p>
+                Viendo las cuentas con el RFC <span className="font-mono font-semibold">{rfcFilter}</span> (en su ficha o en su RFC de nómina).
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setRfcFilter('');
+                  setCurrentPage(1);
+                }}
+              >
+                Quitar
+              </Button>
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -589,7 +701,7 @@ export function DistribuidoresTab() {
                 data={customers}
                 isLoading={isLoading && customers.length === 0}
                 getRowKey={(customer) => customer.id}
-                minWidthClassName="min-w-[1100px]"
+                minWidthClassName={showRfc ? 'min-w-[1280px]' : 'min-w-[1100px]'}
                 emptyState={
                   <div className="py-2 text-center">
                     <UserGroupIcon className="mx-auto mb-4 h-16 w-16 text-muted-foreground/40" />
