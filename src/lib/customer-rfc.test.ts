@@ -16,9 +16,13 @@ describe('quién ve la columna RFC', () => {
     expect(canSeeRfcInList(['super_admin'], [])).toBe(true);
   });
 
-  it('con solo lectura de clientes, no', () => {
-    expect(canSeeRfcInList(['comercial'], ['customers:read'])).toBe(false);
-    expect(canSeeRfcInList(['operaciones'], ['customers:read', 'billing:read'])).toBe(false);
+  it('con solo lectura de clientes, también ("que la vean todos", Diego 3-dic-2026)', () => {
+    expect(canSeeRfcInList(['comercial'], ['customers:read'])).toBe(true);
+    expect(canSeeRfcInList(['operaciones'], ['customers:read', 'billing:read'])).toBe(true);
+  });
+
+  it('sin lectura de clientes, no', () => {
+    expect(canSeeRfcInList(['almacen'], ['inventory:read'])).toBe(false);
     expect(canSeeRfcInList([], [])).toBe(false);
   });
 });

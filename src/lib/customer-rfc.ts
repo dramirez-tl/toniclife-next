@@ -2,14 +2,14 @@
 //
 // Sistemas (Diego, 3-dic-2026): "un campo de RFC para poder identificar de una
 // manera más rápida qué usuarios cuentan con el mismo RFC; que se pueda buscar
-// también por RFC". El API solo manda el RFC en la lista a personal que ya
-// edita fichas o trabaja datos fiscales (mismos permisos que aquí); a los demás
-// la pantalla les queda como estaba. Reglas puras (sin red ni React).
+// también por RFC". Y después: "que la vean todos": el API manda el RFC en la
+// lista a todo el personal que ya abre este listado (customers:read; mismos
+// permisos que aquí), nunca a una caja. Reglas puras (sin red ni React).
 
 import type { Customer } from '@/types/customer';
 
 /** Con cualquiera de estos permisos (o super_admin) la lista trae el RFC. Espejo del API. */
-export const RFC_LIST_PERMISSIONS = ['customers:update', 'billing:manage', 'commissions:validate'] as const;
+export const RFC_LIST_PERMISSIONS = ['customers:read', 'customers:update', 'billing:manage', 'commissions:validate'] as const;
 
 function holds(permissions: readonly string[], required: string): boolean {
   const [module] = required.split(':');
