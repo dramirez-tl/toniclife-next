@@ -2,8 +2,9 @@
 
 import Link from 'next/link';
 
-import { Fragment, useState, useMemo, useCallback, useEffect } from 'react';
+import { Fragment, Suspense, useState, useMemo, useCallback, useEffect } from 'react';
 import { useSalesByBranch } from '@/hooks/useReports';
+import { useQueryFilters } from '@/hooks/useQueryFilters';
 import { usePeriods, useCurrentPeriod } from '@/hooks/useMlmPeriods';
 import { reportsService } from '@/services/reports.service';
 import { branchChannelSplit, channelSplitByCurrency } from '@/lib/sales-channel-split';
@@ -15,15 +16,24 @@ import {
   toggleSalesCountry,
 } from '@/lib/sales-country-filter';
 import {
-  BRANCH_KIND_DESCRIPTION,
-  BRANCH_KIND_LABEL,
-  branchKindOf,
   branchKindParam,
   branchKindSuffix,
-  groupBranchesByKind,
   type BranchKindFilter as BranchKindValue,
 } from '@/lib/reports/branch-kind';
+import {
+  SALES_BLOCK_DESCRIPTION,
+  SALES_BLOCK_LABEL,
+  SALES_BLOCK_ROW_LABEL,
+  groupBranchesByBlock,
+  onlineAsParam,
+  parseOnlineAs,
+  salesBlockCount,
+  salesBlockOf,
+  servedOnlineAs,
+  type OnlineAs,
+} from '@/lib/reports/online-store';
 import { BranchKindFilter } from '@/components/reports/BranchKindFilter';
+import { OnlineAsFilter } from '@/components/reports/OnlineAsFilter';
 import type { BranchKindSummary } from '@/types/reports';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { Input } from '@/components/ui/input';
@@ -121,9 +131,23 @@ function kindAmounts(kind: BranchKindSummary, pick: KindAmount): string[] {
   return parts.length > 0 ? parts : [formatCurrency(0, 'MXN')];
 }
 
+/** Lo normal no se escribe en la dirección: solo `?onlineAs=branch`. */
+const URL_DEFAULTS = { onlineAs: 'store' };
+
+// El interruptor de los pedidos en línea se guarda en la dirección (useQueryFilters lee
+// useSearchParams, que pide un Suspense).
 export default function VentasSucursalPage() {
+  return (
+    <Suspense>
+      <VentasSucursalContent />
+    </Suspense>
+  );
+}
+
+function VentasSucursalContent() {
   const { data: periods, isLoading: periodsLoading } = usePeriods();
   const { data: currentPeriod } = useCurrentPeriod();
+  const { get: getUrlParam, setParams: setUrlParams } = useQueryFilters(URL_DEFAULTS);
 
   // Selected period ID
   const [selectedPeriodId, setSelectedPeriodId] = useState<string>('');
@@ -149,6 +173,22 @@ export default function VentasSucursalPage() {
   // dinero no llega al momento. Igual que el país, aplica al instante a la pantalla, al CSV y a los Excel.
   const [branchKind, setBranchKind] = useState<BranchKindValue>('all');
   const branchKindApi = branchKindParam(branchKind);
+  // Pedidos en línea (4-dic-2026): lo normal es verlos como una tienda en línea por país, con cada
+  // sucursal solo con su caja; «dentro de cada sucursal» deja el reporte como antes. Se guarda en la
+  // dirección (?onlineAs=branch) y aplica al instante a la pantalla, al CSV y a los tres Excel.
+  const onlineAs = parseOnlineAs(getUrlParam('onlineAs'));
+  const onlineAsApi = onlineAsParam(onlineAs);
+  const setOnlineAs = useCallback((mode: OnlineAs) => setUrlParams({ onlineAs: mode }), [setUrlParams]);
+  // Tiendas en línea abiertas en la tabla (se ve cuánto entrega cada sucursal).
+  const [openStores, setOpenStores] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleStore = useCallback((storeId: string) => {
+    setOpenStores((prev) => {
+      const next = new Set(prev);
+      if (next.has(storeId)) next.delete(storeId);
+      else next.add(storeId);
+      return next;
+    });
+  }, []);
 
   // Auto-select current period once loaded
   useEffect(() => {
@@ -169,7 +209,12 @@ export default function VentasSucursalPage() {
     endDate: appliedEnd,
     countries: countriesParam,
     branchKind: branchKindApi,
+    onlineAs: onlineAsApi,
   });
+  // Los textos describen lo que el API respondió (el anterior no conoce la tienda en línea).
+  const shownAs = servedOnlineAs(data);
+  const storeView = shownAs === 'store';
+  const filtered = countries.length > 0 || branchKind !== 'all';
 
   const applyDates = useCallback((from: string, to: string) => {
     if (!from || !to) {
@@ -218,6 +263,7 @@ export default function VentasSucursalPage() {
         endDate: appliedEnd,
         countries: countriesParam,
         branchKind: branchKindApi,
+        onlineAs: onlineAsApi,
       });
       toast.success('Excel generado');
     } catch {
@@ -249,6 +295,7 @@ export default function VentasSucursalPage() {
         endDate: appliedEnd,
         countries: countriesParam,
         branchKind: branchKindApi,
+        onlineAs: onlineAsApi,
       });
       toast.success('Excel por día generado');
     } catch {
@@ -272,6 +319,7 @@ export default function VentasSucursalPage() {
         endDate: appliedEnd,
         countries: countriesParam,
         branchKind: branchKindApi,
+        onlineAs: onlineAsApi,
       });
       toast.success('Resumen por día generado');
     } catch {
@@ -306,12 +354,13 @@ export default function VentasSucursalPage() {
   // Venta en caja y pedidos en línea del pie, por moneda (no se suman pesos con dólares).
   const channelTotals = useMemo(() => channelSplitByCurrency(data?.branches ?? []), [data]);
 
-  // Bloques de la tabla: primero CEDIS, luego CEDEAS, cada uno con su subtotal. Si el API todavía no
-  // manda el tipo de cada sucursal (`kinds`), la tabla sale corrida como antes.
+  // Bloques de la tabla: primero CEDIS, luego CEDEAS y, con la tienda en línea aparte, al final las
+  // tiendas; cada uno con su subtotal. Si el API todavía no manda el tipo de cada sucursal (`kinds`),
+  // la tabla sale corrida como antes.
   const showBlocks = Array.isArray(data?.kinds);
   const branchGroups = useMemo(
     () =>
-      groupBranchesByKind(data?.branches ?? []).map((group) => ({
+      groupBranchesByBlock(data?.branches ?? []).map((group) => ({
         ...group,
         byCurrency: Object.fromEntries(
           CURRENCY_CONFIG.map((c) => [
@@ -347,8 +396,10 @@ export default function VentasSucursalPage() {
       'Período',
       // Al final, para no mover las columnas de siempre.
       'Tipo de sucursal',
+      'Clave',
     ];
-    // Primero CEDIS y luego CEDEAS, cada bloque con su subtotal (igual que la pantalla).
+    // Primero CEDIS, luego CEDEAS y al final la tienda en línea, cada bloque con su subtotal (igual
+    // que la pantalla).
     const rows: string[][] = [];
     for (const group of branchGroups) {
       for (const b of group.branches) {
@@ -360,7 +411,8 @@ export default function VentasSucursalPage() {
           (b.onlineCount ?? 0).toString(),
           b.orderCount.toString(),
           periodLabel,
-          showBlocks ? (branchKindOf(b) === 'cedea' ? 'CEDEA' : 'CEDIS') : '',
+          showBlocks ? SALES_BLOCK_ROW_LABEL[salesBlockOf(b)] : '',
+          b.branchCode ?? '',
         ]);
       }
       if (showBlocks) {
@@ -373,6 +425,7 @@ export default function VentasSucursalPage() {
           group.orderCount.toString(),
           periodLabel,
           group.label,
+          '',
         ]);
       }
     }
@@ -384,6 +437,7 @@ export default function VentasSucursalPage() {
       totals.onlineCount.toString(),
       totals.orderCount.toString(),
       periodLabel,
+      '',
       '',
     ]);
 
@@ -416,8 +470,9 @@ export default function VentasSucursalPage() {
           <div>
             <h1 className="text-2xl font-bold text-white">Ventas por Sucursal</h1>
             <p className="text-sm text-white/70 mt-1">
-              Ventas del POS + pedidos de la tienda en línea pagados que tiene asignados cada sucursal (como el
-              sistema anterior), con desglose por moneda
+              {onlineAs === 'store'
+                ? 'Ventas del POS de cada sucursal y, aparte, los pedidos pagados de la tienda en línea como una sucursal por país, con desglose por moneda'
+                : 'Ventas del POS + pedidos de la tienda en línea pagados que tiene asignados cada sucursal (como el sistema anterior), con desglose por moneda'}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -440,7 +495,7 @@ export default function VentasSucursalPage() {
             <button
               onClick={handleDownloadDailyXlsx}
               disabled={!appliedStart || !appliedEnd || isFetching || downloadingDailyXlsx}
-              title="Las mismas ventas, partidas por día: una fila por sucursal y una columna por cada día del rango aplicado, con totales por moneda. Trae una hoja de detalle por día con venta en caja y pedidos en línea."
+              title={`Las mismas ventas, partidas por día: una fila por sucursal${onlineAs === 'store' ? ' y por tienda en línea' : ''} y una columna por cada día del rango aplicado, con totales por moneda. Trae una hoja de detalle por día con venta en caja y pedidos en línea.`}
               className="inline-flex items-center gap-2 rounded-lg bg-white text-[#2f5165] px-4 py-2.5 text-sm font-semibold shadow-sm hover:bg-white/90 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
             >
               {downloadingDailyXlsx ? (
@@ -455,7 +510,7 @@ export default function VentasSucursalPage() {
             <button
               onClick={handleDownloadLegacyXlsx}
               disabled={!appliedStart || !appliedEnd || isFetching || downloadingXlsx}
-              title="Una fila por sucursal: SUCURSAL | TOTAL NETO | IVA | TOTAL MX | TOTAL DLL | PERIÓDO (estructura del sistema anterior) y, a la derecha, VENTA EN CAJA | PEDIDOS EN LÍNEA. Trae una hoja con el folio de cada pedido en línea."
+              title={`Una fila por sucursal${onlineAs === 'store' ? ' y, al final, una por tienda en línea' : ''}: SUCURSAL | TOTAL NETO | IVA | TOTAL MX | TOTAL DLL | PERIÓDO (estructura del sistema anterior) y, a la derecha, VENTA EN CAJA | PEDIDOS EN LÍNEA. Trae una hoja con el folio de cada pedido en línea${onlineAs === 'store' ? ' y la sucursal que lo entrega' : ''}.`}
               className="inline-flex items-center gap-2 rounded-lg bg-white text-[#2f5165] px-4 py-2.5 text-sm font-semibold shadow-sm hover:bg-white/90 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
             >
               {downloadingXlsx ? (
@@ -647,21 +702,28 @@ export default function VentasSucursalPage() {
           onChange={setBranchKind}
           className="mt-3 flex flex-wrap items-center gap-2"
         />
+        <OnlineAsFilter value={onlineAs} onChange={setOnlineAs} className="mt-3 flex flex-wrap items-center gap-2" />
       </div>
 
-      {/* CEDIS y CEDEAS por separado: cuánto vendió cada tipo y cuánto de eso pasó por su caja. */}
+      {/* CEDIS, CEDEAS y la tienda en línea por separado: cuánto vendió cada uno y cuánto pasó por caja. */}
       {data && kindCards.length > 0 && (
-        <div className={`grid grid-cols-1 gap-4 ${kindCards.length > 1 ? 'md:grid-cols-2' : ''}`}>
+        <div
+          className={`grid grid-cols-1 gap-4 ${
+            kindCards.length > 2 ? 'md:grid-cols-3' : kindCards.length > 1 ? 'md:grid-cols-2' : ''
+          }`}
+        >
           {kindCards.map((kind) => (
             <div key={kind.kind} className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                <p className="text-sm font-bold uppercase tracking-wide text-[#3E667D]">{kind.label}</p>
+                <p className="text-sm font-bold uppercase tracking-wide text-[#3E667D]">
+                  {SALES_BLOCK_LABEL[kind.kind] ?? kind.label}
+                </p>
                 <p className="text-xs text-gray-400">
-                  {kind.branches.toLocaleString()} {kind.branches === 1 ? 'sucursal' : 'sucursales'} ·{' '}
-                  {kind.orderCount.toLocaleString()} ventas/documentos
+                  {salesBlockCount(kind.kind, kind.branches)} · {kind.orderCount.toLocaleString()}{' '}
+                  {kind.kind === 'online' ? (kind.orderCount === 1 ? 'pedido' : 'pedidos') : 'ventas/documentos'}
                 </p>
               </div>
-              <p className="mt-0.5 text-xs text-gray-500">{BRANCH_KIND_DESCRIPTION[kind.kind]}</p>
+              <p className="mt-0.5 text-xs text-gray-500">{SALES_BLOCK_DESCRIPTION[kind.kind]}</p>
               <div className="mt-3 text-xl font-bold text-gray-900 tabular-nums">
                 {kindAmounts(kind, 'total').map((amount, i) => (
                   <p key={i}>{amount}</p>
@@ -677,31 +739,48 @@ export default function VentasSucursalPage() {
                   : 'El rango no corresponde a un periodo: cada moneda por separado'}
                 {kind.missing.length > 0 && ` · sin tasa: ${kind.missing.join(', ')}`}
               </p>
-              <dl className="mt-3 grid grid-cols-2 gap-3 border-t border-gray-100 pt-3 text-xs">
-                <div>
-                  <dt className="text-gray-400">Venta en caja</dt>
-                  <dd className="mt-0.5 font-semibold text-gray-800 tabular-nums">
-                    {kindAmounts(kind, 'posTotal').map((amount, i) => (
-                      <p key={i}>{amount}</p>
-                    ))}
-                  </dd>
-                  <dd className="mt-0.5 text-[11px] leading-tight text-gray-400">
-                    {kind.kind === 'cedea' ? 'La cobra el CEDEA: no llega al momento' : 'Se deposita día con día'}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-gray-400">Pedidos en línea</dt>
-                  <dd className="mt-0.5 font-semibold text-gray-800 tabular-nums">
-                    {kindAmounts(kind, 'onlineTotal').map((amount, i) => (
-                      <p key={i}>{amount}</p>
-                    ))}
-                  </dd>
-                  <dd className="mt-0.5 text-[11px] leading-tight text-gray-400">
-                    {kind.onlineCount.toLocaleString()} {kind.onlineCount === 1 ? 'pedido' : 'pedidos'} · los cobra la
-                    tienda (tarjeta u OXXO)
-                  </dd>
-                </div>
-              </dl>
+              {kind.kind === 'online' ? (
+                // La tienda en línea: todo son pedidos, nada pasa por una caja.
+                <p className="mt-3 border-t border-gray-100 pt-3 text-xs leading-relaxed text-gray-500">
+                  Todo lo cobra la tienda (tarjeta u OXXO); nada pasa por la caja de una sucursal. Abre el
+                  renglón de cada tienda en la tabla para ver cuánto entrega cada sucursal
+                  {filtered ? '. Con el filtro puesto, solo los pedidos que entregan esas sucursales' : ''}.
+                </p>
+              ) : (
+                <dl className="mt-3 grid grid-cols-2 gap-3 border-t border-gray-100 pt-3 text-xs">
+                  <div>
+                    <dt className="text-gray-400">Venta en caja</dt>
+                    <dd className="mt-0.5 font-semibold text-gray-800 tabular-nums">
+                      {kindAmounts(kind, 'posTotal').map((amount, i) => (
+                        <p key={i}>{amount}</p>
+                      ))}
+                    </dd>
+                    <dd className="mt-0.5 text-[11px] leading-tight text-gray-400">
+                      {kind.kind === 'cedea' ? 'La cobra el CEDEA: no llega al momento' : 'Se deposita día con día'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-gray-400">Pedidos en línea</dt>
+                    {storeView && kind.onlineCount === 0 ? (
+                      <dd className="mt-0.5 text-[11px] leading-tight text-gray-400">
+                        Van aparte, en la tienda en línea de su país
+                      </dd>
+                    ) : (
+                      <>
+                        <dd className="mt-0.5 font-semibold text-gray-800 tabular-nums">
+                          {kindAmounts(kind, 'onlineTotal').map((amount, i) => (
+                            <p key={i}>{amount}</p>
+                          ))}
+                        </dd>
+                        <dd className="mt-0.5 text-[11px] leading-tight text-gray-400">
+                          {kind.onlineCount.toLocaleString()} {kind.onlineCount === 1 ? 'pedido' : 'pedidos'} · los
+                          cobra la tienda (tarjeta u OXXO)
+                        </dd>
+                      </>
+                    )}
+                  </div>
+                </dl>
+              )}
             </div>
           ))}
         </div>
@@ -799,15 +878,31 @@ export default function VentasSucursalPage() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            {/* Por qué el total puede ser mayor que el corte de la sucursal (Contabilidad, 14-nov-2026). */}
-            <p className="border-b border-gray-100 bg-secondary/30 px-4 py-3 text-xs leading-relaxed text-gray-600">
-              <span className="font-semibold text-gray-700">Cómo leer el total:</span> el total de cada sucursal es
-              lo que cobró en su caja <span className="font-semibold text-gray-700">más</span> los pedidos de la
-              tienda en línea que surte o entrega. Esos pedidos se pagan en la tienda (tarjeta u OXXO), no en la
-              caja: por eso el total puede ser mayor que el corte de la sucursal. Cada pedido cuenta el día en que
-              se pagó, el mismo de su factura (una ficha de OXXO pagada después cuenta el día del pago). En «Ver
-              corte» cada pedido aparece con su folio.
-            </p>
+            {/* Cómo leer el total: con la tienda en línea aparte (4-dic-2026) o, como antes, por qué puede
+                ser mayor que el corte de la sucursal (Contabilidad, 14-nov-2026). */}
+            {storeView ? (
+              <p className="border-b border-gray-100 bg-secondary/30 px-4 py-3 text-xs leading-relaxed text-gray-600">
+                <span className="font-semibold text-gray-700">Cómo leer el total:</span> cada sucursal trae{' '}
+                <span className="font-semibold text-gray-700">solo lo que cobró en su caja</span>, así que su total
+                es el de su corte. Los pedidos de la tienda en línea van aparte, en «Tienda en línea»: un renglón
+                por país (México y Frontera juntos) con todos los pedidos pagados, también los que se recogen en
+                una sucursal. Se pagan en la tienda (tarjeta u OXXO), no en la caja, y cada pedido cuenta el día
+                en que se pagó, el mismo de su factura. Al abrir el renglón de una tienda se ve cuánto surte o
+                entrega cada sucursal; en su «Ver corte» cada pedido aparece con su folio. El total del reporte
+                es el mismo que con los pedidos dentro de cada sucursal.
+                {filtered &&
+                  ' Con el filtro de país o de tipo de sucursal, la tienda trae solo los pedidos que entregan esas sucursales.'}
+              </p>
+            ) : (
+              <p className="border-b border-gray-100 bg-secondary/30 px-4 py-3 text-xs leading-relaxed text-gray-600">
+                <span className="font-semibold text-gray-700">Cómo leer el total:</span> el total de cada sucursal
+                es lo que cobró en su caja <span className="font-semibold text-gray-700">más</span> los pedidos de
+                la tienda en línea que surte o entrega. Esos pedidos se pagan en la tienda (tarjeta u OXXO), no en
+                la caja: por eso el total puede ser mayor que el corte de la sucursal. Cada pedido cuenta el día
+                en que se pagó, el mismo de su factura (una ficha de OXXO pagada después cuenta el día del pago).
+                En «Ver corte» cada pedido aparece con su folio.
+              </p>
+            )}
             <Table className="min-w-full">
               <TableHeader>
                 <TableRow className="border-b border-gray-200 bg-gray-50 hover:bg-gray-50">
@@ -827,7 +922,11 @@ export default function VentasSucursalPage() {
                   </TableHead>
                   <TableHead
                     className="px-4 py-3.5 text-right text-xs font-semibold text-gray-500 uppercase tracking-wider"
-                    title="Pedidos de la tienda en línea pagados que la sucursal surte o entrega. Ya están incluidos en el total; se cobraron en línea, no en la caja"
+                    title={
+                      storeView
+                        ? 'Pedidos de la tienda en línea pagados. Van en el renglón de la tienda en línea de su país; se cobraron en línea, no en la caja'
+                        : 'Pedidos de la tienda en línea pagados que la sucursal surte o entrega. Ya están incluidos en el total; se cobraron en línea, no en la caja'
+                    }
                   >
                     Pedidos en línea
                   </TableHead>
@@ -850,19 +949,59 @@ export default function VentasSucursalPage() {
                         <TableCell colSpan={TABLE_COLUMNS} className="px-4 py-2.5 text-sm font-bold text-[#3E667D]">
                           {group.label}
                           <span className="ml-2 text-xs font-normal text-gray-500">
-                            {group.branches.length.toLocaleString()}{' '}
-                            {group.branches.length === 1 ? 'sucursal' : 'sucursales'} · {group.description}
+                            {salesBlockCount(group.kind, group.branches.length)} · {group.description}
                           </span>
                         </TableCell>
                       </TableRow>
                     )}
-                    {group.branches.map((branch, idx) => (
+                    {group.branches.map((branch, idx) => {
+                      const isStore = salesBlockOf(branch) === 'online';
+                      const deliveries = branch.deliveredBy ?? [];
+                      const storeOpen = isStore && openStores.has(branch.branchId);
+                      return (
+                  <Fragment key={branch.branchId}>
                   <TableRow
-                    key={branch.branchId}
                     className={`border-b border-gray-100 transition-colors hover:bg-[#3E667D]/[0.03] ${idx % 2 === 0 ? 'bg-white' : 'bg-gray-50/50'}`}
                   >
                     <TableCell className="px-4 py-3.5 text-sm font-medium text-gray-900 whitespace-nowrap">
-                      {branch.branchName}
+                      {isStore && deliveries.length > 0 ? (
+                        // La tienda en línea se abre para ver cuánto surte o entrega cada sucursal.
+                        <button
+                          type="button"
+                          onClick={() => toggleStore(branch.branchId)}
+                          aria-expanded={storeOpen}
+                          title={storeOpen ? 'Ocultar las sucursales que entregan' : 'Ver cuánto entrega cada sucursal'}
+                          className="inline-flex items-center gap-2 text-left hover:text-[#3E667D]"
+                        >
+                          <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            fill="none"
+                            viewBox="0 0 24 24"
+                            strokeWidth={2}
+                            stroke="currentColor"
+                            className={`h-3.5 w-3.5 shrink-0 text-gray-400 transition-transform ${storeOpen ? 'rotate-90' : ''}`}
+                            aria-hidden="true"
+                          >
+                            <path strokeLinecap="round" strokeLinejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
+                          </svg>
+                          {branch.branchCode && (
+                            <span className="font-mono text-xs font-normal text-gray-400">{branch.branchCode}</span>
+                          )}
+                          {branch.branchName}
+                          <span className="text-xs font-normal text-gray-400">
+                            {deliveries.length === 1
+                              ? 'la entrega 1 sucursal'
+                              : `la entregan ${deliveries.length.toLocaleString()} sucursales`}
+                          </span>
+                        </button>
+                      ) : (
+                        <>
+                          {branch.branchCode && (
+                            <span className="mr-2 font-mono text-xs font-normal text-gray-400">{branch.branchCode}</span>
+                          )}
+                          {branch.branchName}
+                        </>
+                      )}
                     </TableCell>
                     {CURRENCY_CONFIG.map((c) => (
                       <TableCell key={c.key} className="px-4 py-3.5 text-sm text-right text-gray-600 whitespace-nowrap tabular-nums">
@@ -870,7 +1009,12 @@ export default function VentasSucursalPage() {
                       </TableCell>
                     ))}
                     <TableCell className="px-4 py-3.5 text-sm text-right text-gray-600 whitespace-nowrap tabular-nums">
-                      {formatCurrency(branchChannelSplit(branch).register, branchCurrency(branch.currencyCode))}
+                      {isStore ? (
+                        // La tienda en línea no tiene caja.
+                        <span className="text-gray-300">—</span>
+                      ) : (
+                        formatCurrency(branchChannelSplit(branch).register, branchCurrency(branch.currencyCode))
+                      )}
                     </TableCell>
                     <TableCell className="px-4 py-3.5 text-sm text-right text-gray-600 whitespace-nowrap tabular-nums">
                       {branch.onlineCount ? (
@@ -890,22 +1034,79 @@ export default function VentasSucursalPage() {
                     <TableCell className="px-4 py-3.5 text-xs text-center text-gray-400 whitespace-nowrap">
                       {periodLabel}
                     </TableCell>
-                    {/* Corte de caja de esa sucursal con el mismo rango (Contabilidad, 20-oct-2026). */}
+                    {/* Corte de caja de esa sucursal con el mismo rango (Contabilidad, 20-oct-2026). La
+                        tienda en línea no tiene caja: sus pedidos salen en el corte de quien los entrega. */}
                     <TableCell className="px-4 py-3.5 text-center whitespace-nowrap">
-                      <Link
-                        href={`/admin/reportes/corte-caja?branchId=${encodeURIComponent(branch.branchId)}&from=${appliedStart}&to=${appliedEnd}`}
-                        className="text-xs font-medium text-[#3E667D] underline-offset-2 hover:underline"
-                        title="Abrir el corte de caja de esta sucursal con el mismo rango"
-                      >
-                        Ver corte
-                      </Link>
+                      {isStore ? (
+                        <span className="text-gray-300" title="La tienda en línea no tiene caja: cada pedido sale en el corte de la sucursal que lo entrega">
+                          —
+                        </span>
+                      ) : (
+                        <Link
+                          href={`/admin/reportes/corte-caja?branchId=${encodeURIComponent(branch.branchId)}&from=${appliedStart}&to=${appliedEnd}`}
+                          className="text-xs font-medium text-[#3E667D] underline-offset-2 hover:underline"
+                          title="Abrir el corte de caja de esta sucursal con el mismo rango"
+                        >
+                          Ver corte
+                        </Link>
+                      )}
                     </TableCell>
                   </TableRow>
-                    ))}
+                  {storeOpen && (
+                    <TableRow className="border-b border-gray-100 bg-[#3E667D]/[0.03] hover:bg-[#3E667D]/[0.03]">
+                      <TableCell colSpan={TABLE_COLUMNS} className="px-4 py-3">
+                        <p className="mb-2 text-xs text-gray-500">
+                          Sucursales que surten o entregan los pedidos de{' '}
+                          <span className="font-semibold text-gray-700">{branch.branchName}</span>
+                          {filtered ? ' (solo las del filtro)' : ''}. En su «Ver corte» cada pedido aparece con su
+                          folio.
+                        </p>
+                        <table className="w-full max-w-3xl text-xs">
+                          <thead>
+                            <tr className="border-b border-gray-200 text-left text-[11px] uppercase tracking-wide text-gray-400">
+                              <th scope="col" className="py-1.5 pr-3 font-semibold">Clave</th>
+                              <th scope="col" className="py-1.5 pr-3 font-semibold">Sucursal</th>
+                              <th scope="col" className="py-1.5 pr-3 font-semibold">Tipo</th>
+                              <th scope="col" className="py-1.5 pr-3 text-right font-semibold">Pedidos</th>
+                              <th scope="col" className="py-1.5 pr-3 text-right font-semibold">Importe</th>
+                              <th scope="col" className="py-1.5 text-center font-semibold">Corte</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {deliveries.map((d) => (
+                              <tr key={d.branchId} className="border-b border-gray-100 last:border-b-0">
+                                <td className="py-1.5 pr-3 font-mono text-gray-500">{d.branchCode}</td>
+                                <td className="py-1.5 pr-3 text-gray-800">{d.branchName}</td>
+                                <td className="py-1.5 pr-3 text-gray-500">{SALES_BLOCK_ROW_LABEL[d.branchKind]}</td>
+                                <td className="py-1.5 pr-3 text-right tabular-nums text-gray-700">
+                                  {d.orderCount.toLocaleString()}
+                                </td>
+                                <td className="py-1.5 pr-3 text-right tabular-nums text-gray-700">
+                                  {formatCurrency(d.total, branchCurrency(branch.currencyCode))}
+                                </td>
+                                <td className="py-1.5 text-center">
+                                  <Link
+                                    href={`/admin/reportes/corte-caja?branchId=${encodeURIComponent(d.branchId)}&from=${appliedStart}&to=${appliedEnd}`}
+                                    className="font-medium text-[#3E667D] underline-offset-2 hover:underline"
+                                    title="Abrir el corte de caja de esta sucursal con el mismo rango"
+                                  >
+                                    Ver corte
+                                  </Link>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </TableCell>
+                    </TableRow>
+                  )}
+                  </Fragment>
+                      );
+                    })}
                     {showBlocks && (
                       <TableRow className="border-b-2 border-gray-200 bg-gray-50 hover:bg-gray-50">
                         <TableCell className="px-4 py-3 text-sm font-semibold text-gray-800 whitespace-nowrap">
-                          Subtotal {BRANCH_KIND_LABEL[group.kind]}
+                          Subtotal {SALES_BLOCK_LABEL[group.kind]}
                         </TableCell>
                         {CURRENCY_CONFIG.map((c) => (
                           <TableCell
@@ -917,7 +1118,9 @@ export default function VentasSucursalPage() {
                         ))}
                         {/* Caja y en línea por moneda: no se suman pesos con dólares. */}
                         <TableCell className="px-4 py-3 text-sm text-right font-semibold text-gray-800 whitespace-nowrap tabular-nums">
-                          {group.channel.length > 0
+                          {group.kind === 'online' ? (
+                            <span className="font-normal text-gray-300">—</span>
+                          ) : group.channel.length > 0
                             ? group.channel.map((t) => (
                                 <div key={t.currency}>
                                   {formatCurrency(t.register, branchCurrency(t.currency))}
