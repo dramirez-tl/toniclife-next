@@ -1263,8 +1263,9 @@ function BonosInscripcionContent() {
       await revertMutation.mutateAsync({ id: dialog.paymentId, reason: notes.trim() || undefined });
       toast.success('Registro revertido: el bono vuelve a pendiente');
       setDialog(null);
-    } catch {
-      toast.error('No se pudo revertir');
+    } catch (err) {
+      // El servidor dice por qué no (p. ej. el bono ya tiene su recibo timbrado: se cancela primero).
+      toast.error(apiErrorMessage(err, 'No se pudo revertir'), { duration: 9000 });
     }
   };
 
