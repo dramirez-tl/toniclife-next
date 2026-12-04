@@ -39,6 +39,7 @@ import { DEFAULT_TIMEZONE, formatDateTimeLocal } from '@/lib/timezone-utils';
 import type { SaleByUserRow } from '@/types/reports';
 import { DistributorPicker, type PickedDistributor } from './DistributorPicker';
 import { SaleDetailInline } from './SaleDetailInline';
+import { OnlineOrdersBlock } from './OnlineOrdersBlock';
 
 function toDateOnly(dateStr: string): string {
   return dateStr.slice(0, 10);
@@ -282,6 +283,11 @@ function VentasUsuarioContent() {
             </div>
           ))}
         </div>
+      )}
+
+      {/* Pedidos de la tienda en línea de ese distribuidor (no son ventas de caja). */}
+      {applied?.customer && (
+        <OnlineOrdersBlock customer={applied.customer} start={applied.start} end={applied.end} />
       )}
 
       {/* Tabla */}
