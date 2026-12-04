@@ -33,6 +33,16 @@ export function canRegisterPayment(row: CommissionReceiptRow, period: Pick<Commi
  * Quitar un pago registrado por error: solo mientras no tenga recibo vigente ni
  * en proceso y no haya pasado a «Pagada» (el servidor lo vuelve a comprobar).
  */
+/** Nombre del Excel de folios: "Recibos_comisiones_NOVIEMBRE_2026.xlsx" (el mismo que propone el servidor). */
+export function receiptsExportFilename(periodName: string | null | undefined): string {
+  const safe = (periodName ?? '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^A-Za-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  return `Recibos_comisiones_${safe || 'periodo'}.xlsx`;
+}
+
 export function canRevertPayment(row: CommissionReceiptRow): boolean {
   if (!row.payment) return false;
   const bucket = receiptBucket(row);

@@ -27,7 +27,7 @@ import Link from 'next/link';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Loader2 } from 'lucide-react';
-import { ArrowUpTrayIcon, ExclamationTriangleIcon, MagnifyingGlassIcon, ReceiptPercentIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { ArrowDownTrayIcon, ArrowUpTrayIcon, ExclamationTriangleIcon, MagnifyingGlassIcon, ReceiptPercentIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -38,7 +38,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useStampCommissionReceipt } from '@/hooks/useCommissionReceipts';
 import { apiErrorMessage } from '@/lib/api-error';
-import { canRegisterPayment, canRevertPayment } from '@/lib/treasury/commission-payments';
+import { canRegisterPayment, canRevertPayment, receiptsExportFilename } from '@/lib/treasury/commission-payments';
 import type { SettlementProgress } from '@/lib/treasury/external-settlement';
 import { satRejectionHint } from '@/lib/treasury/payroll-receiver';
 import {
@@ -250,6 +250,8 @@ export function CommissionReceiptsPanel({
   // Cada apertura monta el diálogo de nuevo (key): arranca sin archivo ni vista previa.
   const [importKey, setImportKey] = useState(0);
   const [importOpen, setImportOpen] = useState(false);
+  // Excel de folios (4-dic-2026, Tesorería: "cómo descargar los folios de timbre masivos").
+  const [exporting, setExporting] = useState(false);
 
   // El periodo de la lista dice si ya cerró: antes del cierre no se registra ningún pago.
   const period = query.data?.period;
@@ -344,6 +346,22 @@ export function CommissionReceiptsPanel({
   const openConfirm = (state: ConfirmState) => {
     setSendEmail(false);
     setConfirm(state);
+  };
+
+  // Todos los pagos registrados del periodo con el folio fiscal de su recibo: no depende del
+  // buscador ni del filtro, para que el archivo siempre traiga el periodo completo.
+  const registeredCount = useMemo(() => allRows.filter((r) => r.payment).length, [allRows]);
+  const exportReceipts = async () => {
+    if (!periodNumber || exporting) return;
+    setExporting(true);
+    try {
+      await commissionReceiptsService.exportReceipts(periodNumber, receiptsExportFilename(periodName));
+      toast.success('Excel de recibos descargado: trae el folio fiscal de cada recibo timbrado.');
+    } catch (err) {
+      toast.error(apiErrorMessage(err, 'No se pudo descargar el Excel de recibos.'));
+    } finally {
+      setExporting(false);
+    }
   };
 
   const download = async (row: CommissionReceiptRow, ext: 'pdf' | 'xml') => {
@@ -590,6 +608,19 @@ export function CommissionReceiptsPanel({
             </div>
             {canValidate && (
               <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() => void exportReceipts()}
+                  disabled={busy || exporting || registeredCount === 0}
+                  title={
+                    registeredCount === 0
+                      ? 'Todavía no hay pagos registrados en este periodo'
+                      : 'Descarga un Excel con todos los pagos registrados del periodo y el folio fiscal de cada recibo timbrado'
+                  }
+                >
+                  {exporting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden /> : <ArrowDownTrayIcon className="mr-2 h-4 w-4" aria-hidden />}
+                  Descargar Excel de recibos
+                </Button>
                 <Button
                   variant="outline"
                   onClick={() => {
