@@ -72,6 +72,15 @@ class CommissionReceiptsService {
     return data;
   }
 
+  /**
+   * Excel con los pagos registrados del periodo y el folio fiscal de cada recibo timbrado
+   * (hoja RECIBOS TIMBRADOS; los que siguen sin recibo van en la hoja SIN RECIBO).
+   */
+  async exportReceipts(periodNumber: number, filename: string): Promise<void> {
+    const response = await api.get('/billing/commission-receipts/export', { params: { periodNumber }, responseType: 'blob' });
+    saveBlob(response.data as BlobPart, filename, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  }
+
   async download(invoiceId: string, ext: 'pdf' | 'xml', filename: string): Promise<void> {
     const response = await api.get(`/billing/commission-receipts/${invoiceId}/${ext}`, { responseType: 'blob' });
     saveBlob(response.data as BlobPart, filename, ext === 'pdf' ? 'application/pdf' : 'application/xml');

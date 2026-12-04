@@ -12,6 +12,7 @@ import {
   registerNotice,
   rejectedGroups,
   revertReasonOk,
+  receiptsExportFilename,
 } from './commission-payments';
 import type {
   CommissionPaymentItemStatus,
@@ -229,5 +230,14 @@ describe('el archivo de Excel', () => {
     expect(importWarnings(file({ invalid: many }), '')[0]).toBe(
       '10 renglones traen en la columna del ID algo que no es un número de distribuidor (renglón 2, 3, 4, 5, 6, 7, 8, 9…): no se toman en cuenta.',
     );
+  });
+});
+
+describe('el Excel de folios', () => {
+  it('se llama como el periodo, sin acentos ni espacios', () => {
+    expect(receiptsExportFilename('NOVIEMBRE 2026')).toBe('Recibos_comisiones_NOVIEMBRE_2026.xlsx');
+    expect(receiptsExportFilename('  Periodo ñandú / 1 ')).toBe('Recibos_comisiones_Periodo_nandu_1.xlsx');
+    expect(receiptsExportFilename('')).toBe('Recibos_comisiones_periodo.xlsx');
+    expect(receiptsExportFilename(undefined)).toBe('Recibos_comisiones_periodo.xlsx');
   });
 });
