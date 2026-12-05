@@ -123,6 +123,8 @@ class ReportsService {
     if (query.countries) params.append('countries', query.countries);
     // Tipo de sucursal (cedis | cedea); sin valor el API trae todas.
     if (query.branchKind) params.append('branchKind', query.branchKind);
+    // Pedidos en línea dentro de cada sucursal (branch); sin valor van en la tienda en línea de su país.
+    if (query.onlineAs) params.append('onlineAs', query.onlineAs);
 
     const response = await api.get<SalesByBranchResponse>(
       `/reports/sales/by-branch?${params.toString()}`
@@ -147,6 +149,7 @@ class ReportsService {
         ...(query.branchId ? { branchId: query.branchId } : {}),
         ...(query.countries ? { countries: query.countries } : {}),
         ...(query.branchKind ? { branchKind: query.branchKind } : {}),
+        ...(query.onlineAs ? { onlineAs: query.onlineAs } : {}),
       },
       responseType: 'blob',
     });
@@ -178,6 +181,7 @@ class ReportsService {
         ...(query.branchId ? { branchId: query.branchId } : {}),
         ...(query.countries ? { countries: query.countries } : {}),
         ...(query.branchKind ? { branchKind: query.branchKind } : {}),
+        ...(query.onlineAs ? { onlineAs: query.onlineAs } : {}),
       },
       responseType: 'blob',
     });
@@ -204,6 +208,7 @@ class ReportsService {
         ...(query.branchId ? { branchId: query.branchId } : {}),
         ...(query.countries ? { countries: query.countries } : {}),
         ...(query.branchKind ? { branchKind: query.branchKind } : {}),
+        ...(query.onlineAs ? { onlineAs: query.onlineAs } : {}),
       },
       responseType: 'blob',
     });

@@ -2,6 +2,7 @@
 // Ref: TONIC_LIFE_2.0_MASTER.md - Sección 5.7 Módulo Reportes
 
 import type { BranchKind } from '@/lib/reports/branch-kind';
+import type { OnlineAs, SalesBlockKind } from '@/lib/reports/online-store';
 
 // ================================
 // QUERY TYPES
@@ -25,6 +26,8 @@ export interface SalesByBranchQuery extends SalesReportQuery {
   countries?: string;
   /** Solo CEDIS o solo CEDEAS; sin valor = todas las sucursales. */
   branchKind?: BranchKind;
+  /** Solo `branch` (pedidos en línea dentro de cada sucursal); sin valor = la tienda en línea aparte. */
+  onlineAs?: 'branch';
 }
 
 /** Los tres Excel de Ventas por sucursal: rango + países de la sucursal, "MX,FN" (sin valor = todos). */
@@ -32,6 +35,8 @@ export interface SalesByBranchDownloadQuery extends DateRangeQuery {
   countries?: string;
   /** Solo CEDIS o solo CEDEAS; sin valor = todas las sucursales. */
   branchKind?: BranchKind;
+  /** Solo `branch` (pedidos en línea dentro de cada sucursal); sin valor = la tienda en línea aparte. */
+  onlineAs?: 'branch';
 }
 
 export interface InventoryReportQuery {
@@ -86,15 +91,33 @@ export interface ProductSales {
   pointsGenerated: number;
 }
 
-export interface BranchSales {
+/** Cuánto de una tienda en línea surte o entrega una sucursal. */
+export interface OnlineStoreDelivery {
   branchId: string;
+  branchCode: string;
+  branchName: string;
+  branchKind: BranchKind;
+  orderCount: number;
+  /** En la moneda de la tienda (la de la sucursal). */
+  total: number;
+}
+
+export interface BranchSales {
+  /** En una tienda en línea es un id estable del reporte: no existe como sucursal. */
+  branchId: string;
+  /** Clave de la sucursal; en una tienda en línea, "TL" + país. Opcional: API anterior no la manda. */
+  branchCode?: string;
   branchName: string;
   /** Moneda de la sucursal (ISO 4217). Opcional: API anterior no la manda. */
   currencyCode?: string;
   /** La sucursal es un CEDEA; false = CEDIS (sucursal propia). Opcional: API anterior no lo manda. */
   isCedea?: boolean;
-  /** Tipo de sucursal: en qué bloque va. Opcional: API anterior no lo manda. */
-  branchKind?: BranchKind;
+  /** En qué bloque va: tipo de sucursal o la tienda en línea. Opcional: API anterior no lo manda. */
+  branchKind?: SalesBlockKind;
+  /** El renglón es la tienda en línea de un país (todos sus pedidos pagados), no una sucursal. */
+  isOnlineStore?: boolean;
+  /** Solo en una tienda en línea: qué sucursales surten o entregan sus pedidos, de más a menos. */
+  deliveredBy?: OnlineStoreDelivery[];
   /** POS completadas + pedidos de la tienda en línea pagados de la sucursal. */
   totalSales: number;
   totalMxn: number;
@@ -161,7 +184,8 @@ export interface BranchKindCurrencyTotal {
  * CEDEAS (lo cobrado en su caja no llega al momento).
  */
 export interface BranchKindSummary {
-  kind: BranchKind;
+  /** Con la tienda en línea aparte hay un tercer bloque: `online`. */
+  kind: SalesBlockKind;
   label: string;
   /** Sucursales de este tipo con ventas en el rango. */
   branches: number;
@@ -178,9 +202,14 @@ export interface BranchKindSummary {
 }
 
 export interface SalesByBranchResponse {
+  /** Cómo vienen los pedidos en línea. Opcional: el API anterior no lo dice (iban en cada sucursal). */
+  onlineAs?: OnlineAs;
   summary: SalesSummary;
   branches: BranchSales[];
-  /** Siempre los dos tipos, primero CEDIS. Opcional: API anterior no lo manda. */
+  /**
+   * Siempre los dos tipos, primero CEDIS; con la tienda en línea aparte, un tercero al final.
+   * Opcional: API anterior no lo manda.
+   */
   kinds?: BranchKindSummary[];
   fx: SalesFxSummary | null;
 }
