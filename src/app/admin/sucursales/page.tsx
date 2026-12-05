@@ -91,6 +91,7 @@ import {
   summarizeRegistersByBranch,
 } from '@/lib/branches/branch-cash-register';
 import { canEnableBranchCatalog, seededCatalogFromResponse, seededCatalogToast } from '@/lib/inventory/branch-catalog';
+import { POS_RELEASES_URL, canSeePosReleases } from '@/lib/pos/pos-releases';
 import { inventoryKeys } from '@/hooks/useInventory';
 
 // ================================
@@ -377,6 +378,8 @@ function SucursalesContent() {
   const canManageLicenses = sucHasPerm('pos_licenses:manage');
   // Habilitar el catálogo POS escribe en stock_levels: inventory:update.
   const canEnableCatalog = canEnableBranchCatalog(sucUserRoles, sucUserPermissions);
+  // Página de versiones del POS (instalador): solo Sistemas, Administrador y Super Administrador.
+  const canSeeReleases = canSeePosReleases(sucUserRoles);
 
   const { get, getNumber, setParams } = useQueryFilters({
     type: 'all',
@@ -1107,6 +1110,23 @@ function SucursalesContent() {
               >
                 <Link href="/admin">Volver al Panel</Link>
               </Button>
+              {canSeeReleases && (
+                <Button
+                  asChild
+                  variant="ghost"
+                  className="border border-white/25 text-white hover:bg-white/10 hover:text-white"
+                >
+                  <a
+                    href={POS_RELEASES_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Abre en otra pestaña la página con el instalador y las versiones del POS de escritorio"
+                  >
+                    <ComputerDesktopIcon className="h-5 w-5" />
+                    Versiones del POS
+                  </a>
+                </Button>
+              )}
               <Button
                 onClick={handleOpenCreateModal}
                 className="bg-white text-primary hover:bg-white/90"
