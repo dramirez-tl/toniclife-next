@@ -1,13 +1,19 @@
 'use client';
 
 // DistributorStatementTab — pestaña «Estado de cuenta» de la ficha del distribuidor
-// (Tesorería, 7-dic-2026). Etapa 1 = SOLO CONSULTA: lo que el sistema tiene registrado de
-// esta persona —comisiones por periodo, bonos de inscripción y bono CEDEA— con su pago y su
-// comprobante, y los totales por moneda (ganado, pagado, por pagar, apartado).
+// (Tesorería, 7-dic-2026).
 //
-// No registra pagos, no ajusta y no timbra: eso sigue en las pantallas de Tesorería (hay
-// enlaces en cada renglón) y llegará aquí en las siguientes etapas. La pestaña solo se
-// monta para quien tiene el permiso de Tesorería y mientras está abierta
+// Etapa 1 = CONSULTA: lo que el sistema tiene registrado de esta persona —comisiones por
+// periodo, bonos de inscripción y bono CEDEA— con su pago y su comprobante, y los totales por
+// moneda (ganado, pagado, por pagar, apartado). Los pagos de eso se siguen registrando en las
+// pantallas de Tesorería (hay un enlace en cada renglón).
+//
+// Etapas 2 y 3 = lo que el sistema NO tiene: «Movimientos manuales» (adeudo anterior, pago hecho
+// por fuera, ajustes) y «Recibos libres» (timbrado libre). Las dos tarjetas salen cuando el
+// servidor manda `capabilities`; lo que se puede hacer en ellas lo decide `statementAbilities`
+// (función sin habilitar, timbrado apagado o sesión de solo consulta).
+//
+// La pestaña solo se monta para quien tiene el permiso de Tesorería y mientras está abierta
 // (DistributorDetailTabs), así que la consulta no se dispara para nadie más.
 
 import { ArrowPathIcon, BanknotesIcon } from '@heroicons/react/24/outline';
@@ -17,11 +23,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Skeleton } from '@/components/ui/skeleton';
 import { useDistributorStatement } from '@/hooks/useDistributorStatement';
 import { kitBonusesWithoutAmountNote, statementErrorText, statementIsEmpty } from '@/lib/treasury/distributor-statement';
+import { statementAbilities } from '@/lib/treasury/statement-movements';
 import { treasuryErrorMessage } from '../treasury-error';
 import { formatDateOnly, formatDateTime } from '../treasury-format';
 import { StatementCedeaTable } from './StatementCedeaTable';
 import { StatementCommissionsTable } from './StatementCommissionsTable';
+import { StatementFreeReceiptsCard } from './StatementFreeReceiptsCard';
 import { StatementKitBonusesTable } from './StatementKitBonusesTable';
+import { StatementManualEntriesCard } from './StatementManualEntriesCard';
 import { StatementSummary } from './StatementSummary';
 
 interface DistributorStatementTabProps {
@@ -46,6 +55,8 @@ export function DistributorStatementTab({ customerId, enabled = true }: Distribu
 
   const status = (error as { response?: { status?: number } } | null)?.response?.status ?? null;
   const errorText = isError ? statementErrorText(status, treasuryErrorMessage(error, 'No se pudo cargar el estado de cuenta')) : '';
+  // Qué deja hacer el servidor con los movimientos manuales y los recibos libres (etapas 2 y 3).
+  const abilities = statementAbilities(data?.capabilities);
 
   return (
     <div className="space-y-6" data-testid="distributor-statement">
@@ -89,7 +100,7 @@ export function DistributorStatementTab({ customerId, enabled = true }: Distribu
           {statementIsEmpty(data) ? (
             <Card data-testid="statement-empty">
               <CardContent className="py-10 text-center">
-                <p className="text-base font-medium text-foreground">Sin movimientos registrados</p>
+                <p className="text-base font-medium text-foreground">Sin comisiones ni bonos registrados</p>
                 <p className="mt-1 text-sm text-muted-foreground">
                   Este distribuidor todavía no tiene comisiones ni bonos de inscripción en el sistema
                   {data.bonusRange?.from && data.bonusRange?.to
@@ -108,7 +119,11 @@ export function DistributorStatementTab({ customerId, enabled = true }: Distribu
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <StatementCommissionsTable rows={data.commissions ?? []} customerNumber={data.customer.customerNumber} />
+                  <StatementCommissionsTable
+                    rows={data.commissions ?? []}
+                    customerNumber={data.customer.customerNumber}
+                    freeReceipts={data.freeReceipts}
+                  />
                 </CardContent>
               </Card>
 
@@ -123,7 +138,11 @@ export function DistributorStatementTab({ customerId, enabled = true }: Distribu
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <StatementKitBonusesTable groups={data.kitBonuses ?? []} customerNumber={data.customer.customerNumber} />
+                  <StatementKitBonusesTable
+                    groups={data.kitBonuses ?? []}
+                    customerNumber={data.customer.customerNumber}
+                    freeReceipts={data.freeReceipts}
+                  />
                   {kitBonusesWithoutAmountNote(data.kitBonusesWithoutAmount) && (
                     <p className="mt-3 text-xs text-muted-foreground">{kitBonusesWithoutAmountNote(data.kitBonusesWithoutAmount)}</p>
                   )}
@@ -144,10 +163,18 @@ export function DistributorStatementTab({ customerId, enabled = true }: Distribu
             </>
           )}
 
+          {abilities.available && (
+            <>
+              <StatementManualEntriesCard customerId={customerId} statement={data} abilities={abilities} />
+              <StatementFreeReceiptsCard customerId={customerId} statement={data} abilities={abilities} />
+            </>
+          )}
+
           {!statementIsEmpty(data) && (
-            <p className="text-xs text-muted-foreground">
-              Aquí solo se consulta. Los pagos y los recibos se registran en Tesorería › Comisiones y en Tesorería › Bono de inscripción (el enlace
-              «Tesorería» de cada renglón abre la pantalla ya filtrada).
+            <p className="text-xs text-muted-foreground" data-testid="statement-footnote">
+              {abilities.canWriteEntries
+                ? 'Los pagos y los recibos de las comisiones y los bonos que el sistema ya tiene se registran en Tesorería › Comisiones y en Tesorería › Bono de inscripción (el enlace «Tesorería» de cada renglón abre la pantalla ya filtrada). Aquí se captura lo que el sistema no tiene: adeudos anteriores, pagos hechos por fuera, ajustes y recibos libres.'
+                : 'Aquí solo se consulta. Los pagos y los recibos se registran en Tesorería › Comisiones y en Tesorería › Bono de inscripción (el enlace «Tesorería» de cada renglón abre la pantalla ya filtrada).'}
             </p>
           )}
         </>
