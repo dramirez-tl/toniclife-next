@@ -12,10 +12,12 @@ import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import {
   VISIBLE_PERIODS,
+  commissionAmounts,
   commissionBucketView,
   commissionLink,
   commissionPaymentView,
   commissionReceiptView,
+  exchangeRateLabel,
   regimeLabel,
   splitCommissions,
   taxParts,
@@ -113,6 +115,7 @@ export function StatementCommissionsTable({ rows, customerNumber }: { rows: Stat
           {visible.map((row) => {
             const status = commissionBucketView(row);
             const currency = (row.currencyCode || 'MXN').trim().toUpperCase();
+            const amounts = commissionAmounts(row);
             const href = commissionLink(row, customerNumber);
             const typeLabel = row.commissionType && row.commissionType !== 'mlm' ? (COMMISSION_TYPE_LABELS[row.commissionType] ?? row.commissionType) : null;
             return (
@@ -129,11 +132,26 @@ export function StatementCommissionsTable({ rows, customerNumber }: { rows: Stat
                   </p>
                 </TableCell>
                 <TableCell className="align-top text-sm">{regimeLabel(row.taxRegime)}</TableCell>
-                <TableCell className="text-right align-top tabular-nums">{formatMoney(row.subtotal, currency)}</TableCell>
+                <TableCell className="text-right align-top tabular-nums">{formatMoney(amounts.subtotal, amounts.currency)}</TableCell>
                 <TableCell className="align-top whitespace-normal">
                   <TaxesText row={row} currency={currency} />
                 </TableCell>
-                <TableCell className="text-right align-top font-semibold tabular-nums">{formatMoney(row.net, currency)}</TableCell>
+                <TableCell className="text-right align-top tabular-nums">
+                  <p className="font-semibold">{formatMoney(amounts.net, amounts.currency)}</p>
+                  {amounts.stored && (
+                    <p
+                      className="text-[11px] font-normal text-muted-foreground"
+                      title="El sistema guarda esta comisión en pesos; se paga en la moneda del distribuidor al tipo de cambio del periodo."
+                    >
+                      {formatMoney(amounts.stored.net, amounts.stored.currency)} {amounts.stored.currency} · TC {exchangeRateLabel(amounts.stored.rate)}
+                    </p>
+                  )}
+                  {amounts.rateMissing && (
+                    <p className="text-[11px] font-normal text-amber-700" title="Falta el tipo de cambio de este periodo para su moneda de pago: se muestra en la moneda en que se guarda.">
+                      Sin tipo de cambio del periodo
+                    </p>
+                  )}
+                </TableCell>
                 <TableCell className="align-top">
                   <Badge variant={status.tone} title={status.hint || undefined} aria-label={status.label}>
                     {status.badge}

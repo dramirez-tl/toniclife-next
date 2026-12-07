@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useDistributorStatement } from '@/hooks/useDistributorStatement';
-import { statementErrorText, statementIsEmpty } from '@/lib/treasury/distributor-statement';
+import { kitBonusesWithoutAmountNote, statementErrorText, statementIsEmpty } from '@/lib/treasury/distributor-statement';
 import { treasuryErrorMessage } from '../treasury-error';
 import { formatDateOnly, formatDateTime } from '../treasury-format';
 import { StatementCedeaTable } from './StatementCedeaTable';
@@ -124,6 +124,9 @@ export function DistributorStatementTab({ customerId, enabled = true }: Distribu
                 </CardHeader>
                 <CardContent>
                   <StatementKitBonusesTable groups={data.kitBonuses ?? []} customerNumber={data.customer.customerNumber} />
+                  {kitBonusesWithoutAmountNote(data.kitBonusesWithoutAmount) && (
+                    <p className="mt-3 text-xs text-muted-foreground">{kitBonusesWithoutAmountNote(data.kitBonusesWithoutAmount)}</p>
+                  )}
                 </CardContent>
               </Card>
 

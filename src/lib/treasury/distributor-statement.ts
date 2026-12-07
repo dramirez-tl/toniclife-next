@@ -227,6 +227,50 @@ export function splitCommissions(
   };
 }
 
+/** Con qué importes se muestra una comisión: en la moneda de pago cuando el API la convirtió. */
+export interface CommissionAmountsView {
+  /** Moneda de subtotal y neto en pantalla. */
+  currency: string;
+  subtotal: number;
+  net: number;
+  /** El importe como lo guarda el sistema, cuando se muestra convertido (para decir de dónde sale). */
+  stored: { currency: string; net: number; rate: number } | null;
+  /** Está en otra moneda que la de pago y no hay tipo de cambio del periodo: se muestra tal como se guarda. */
+  rateMissing: boolean;
+}
+
+/**
+ * Tesorería ve y paga cada comisión en la moneda del distribuidor. Las comisiones de este sistema se guardan en
+ * pesos: si el API manda su equivalente en la moneda de pago, ese es el importe de la fila (y debajo se dice de
+ * cuántos pesos sale y con qué tipo de cambio). La conversión la hace el servidor; aquí solo se elige qué enseñar.
+ */
+export function commissionAmounts(
+  row: Pick<StatementCommission, 'currencyCode' | 'subtotal' | 'net' | 'payEquivalent' | 'payRateMissing'>,
+): CommissionAmountsView {
+  const storedCurrency = upper(row.currencyCode) || 'MXN';
+  const pay = row.payEquivalent;
+  const payCurrency = upper(pay?.currencyCode);
+  const usable =
+    !!pay && !!payCurrency && payCurrency !== storedCurrency && Number.isFinite(Number(pay.net)) && Number.isFinite(Number(pay.subtotal));
+  if (usable) {
+    return {
+      currency: payCurrency,
+      subtotal: num(pay.subtotal),
+      net: num(pay.net),
+      stored: { currency: storedCurrency, net: num(row.net), rate: num(pay.rate) },
+      rateMissing: false,
+    };
+  }
+  return { currency: storedCurrency, subtotal: num(row.subtotal), net: num(row.net), stored: null, rateMissing: row.payRateMissing === true };
+}
+
+/** "18.83" o "18.8271": el tipo de cambio con dos a cuatro decimales. */
+export function exchangeRateLabel(rate: number | null | undefined): string {
+  const n = Number(rate);
+  if (!Number.isFinite(n) || n <= 0) return '—';
+  return n.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+}
+
 export interface TaxPart {
   label: string;
   /** '+' suma al neto (IVA trasladado); '-' se le retiene. */
@@ -433,7 +477,7 @@ const KIT_BONUS_STATUSES: Record<string, { label: string; tone: StatementTone; h
   excluded: { label: 'No pagado', tone: 'outline', hint: 'Tesorería lo marcó como «no pagado»: no se deposita.' },
 };
 
-export function kitBonusStatusView(group: Pick<StatementKitBonusGroup, 'status' | 'holdReason'>): {
+export function kitBonusStatusView(group: Pick<StatementKitBonusGroup, 'status' | 'holdReason' | 'holdMessage'>): {
   label: string;
   tone: StatementTone;
   hint: string;
@@ -443,7 +487,22 @@ export function kitBonusStatusView(group: Pick<StatementKitBonusGroup, 'status' 
   if (group.status === 'held' && upper(group.holdReason) === 'REGIME_MISSING') {
     return { ...known, hint: 'Apartado: el patrocinador no tiene régimen fiscal asignado. No se paga hasta que lo tenga.' };
   }
+  // Otro motivo: se muestra el que explica el servidor.
+  const message = (group.holdMessage ?? '').trim();
+  if (group.status === 'held' && message) return { ...known, hint: message };
   return known;
+}
+
+/**
+ * Aviso de los kits que hoy no generan bono (el API solo manda cuántos son): no aparecen en la tabla porque su
+ * importe es cero mientras el kit no tenga regla de bono para su país o falte el tipo de cambio.
+ */
+export function kitBonusesWithoutAmountNote(count: number | null | undefined): string | null {
+  const n = Math.floor(Number(count));
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return n === 1
+    ? 'Además, 1 kit de sus inscritos no genera bono por ahora: el kit no tiene regla de bono para su país o falta el tipo de cambio.'
+    : `Además, ${n} kits de sus inscritos no generan bono por ahora: el kit no tiene regla de bono para su país o falta el tipo de cambio.`;
 }
 
 const ymd = (value: string | null | undefined): string | null => {

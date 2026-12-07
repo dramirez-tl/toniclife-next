@@ -497,3 +497,86 @@ describe('Estado de cuenta: errores al cargar', () => {
     expect(statementErrorText(null, '')).toBe('No se pudo cargar el estado de cuenta.');
   });
 });
+
+describe('Estado de cuenta: datos extra del servidor', () => {
+  it('kits sin importe: el aviso solo sale cuando hay alguno y concuerda en número', async () => {
+    const { kitBonusesWithoutAmountNote } = await import('@/lib/treasury/distributor-statement');
+    expect(kitBonusesWithoutAmountNote(0)).toBeNull();
+    expect(kitBonusesWithoutAmountNote(undefined)).toBeNull();
+    expect(kitBonusesWithoutAmountNote(null)).toBeNull();
+    expect(kitBonusesWithoutAmountNote(Number.NaN)).toBeNull();
+    expect(kitBonusesWithoutAmountNote(-2)).toBeNull();
+    expect(kitBonusesWithoutAmountNote(1)).toMatch(/^Además, 1 kit de sus inscritos no genera bono/);
+    expect(kitBonusesWithoutAmountNote(4)).toMatch(/^Además, 4 kits de sus inscritos no generan bono/);
+  });
+
+  it('bono apartado: sin régimen usa el texto de la pantalla; otro motivo, el que explica el servidor', async () => {
+    const { kitBonusStatusView } = await import('@/lib/treasury/distributor-statement');
+    const noRegime = kitBonusStatusView({ status: 'held', holdReason: 'REGIME_MISSING', holdMessage: 'texto del servidor' });
+    expect(noRegime.label).toBe('Apartado');
+    expect(noRegime.hint).toMatch(/no tiene régimen fiscal/);
+    const other = kitBonusStatusView({ status: 'held', holdReason: 'OTRO', holdMessage: ' Falta validar sus documentos. ' });
+    expect(other.hint).toBe('Falta validar sus documentos.');
+    const none = kitBonusStatusView({ status: 'held', holdReason: null });
+    expect(none.hint).toMatch(/Apartado/);
+    // Un grupo que no está apartado no usa ese mensaje.
+    expect(kitBonusStatusView({ status: 'pending', holdReason: null, holdMessage: 'x' }).hint).not.toBe('x');
+  });
+});
+
+describe('Estado de cuenta: comisión en la moneda de pago', () => {
+  it('sin conversión se muestra como se guarda', async () => {
+    const { commissionAmounts } = await import('@/lib/treasury/distributor-statement');
+    const v = commissionAmounts({ currencyCode: 'MXN', subtotal: 4078.6, net: 3855.4, payEquivalent: null, payRateMissing: false });
+    expect(v).toEqual({ currency: 'MXN', subtotal: 4078.6, net: 3855.4, stored: null, rateMissing: false });
+    // Una respuesta sin esos campos (servidor anterior) tampoco rompe.
+    expect(commissionAmounts({ currencyCode: 'mxn ', subtotal: 10, net: 9 }).currency).toBe('MXN');
+  });
+
+  it('con equivalente en la moneda de pago se muestra ese y se dice de cuántos pesos sale', async () => {
+    const { commissionAmounts } = await import('@/lib/treasury/distributor-statement');
+    const v = commissionAmounts({
+      currencyCode: 'MXN',
+      subtotal: 181490.9,
+      net: 181490.9,
+      payEquivalent: { currencyCode: 'usd', subtotal: 9639.89, net: 9639.89, rate: 18.8271 },
+      payRateMissing: false,
+    });
+    expect(v.currency).toBe('USD');
+    expect(v.net).toBe(9639.89);
+    expect(v.subtotal).toBe(9639.89);
+    expect(v.stored).toEqual({ currency: 'MXN', net: 181490.9, rate: 18.8271 });
+    expect(v.rateMissing).toBe(false);
+  });
+
+  it('sin tipo de cambio del periodo se queda en su moneda y lo avisa', async () => {
+    const { commissionAmounts } = await import('@/lib/treasury/distributor-statement');
+    const v = commissionAmounts({ currencyCode: 'MXN', subtotal: 500, net: 500, payEquivalent: null, payRateMissing: true });
+    expect(v.currency).toBe('MXN');
+    expect(v.stored).toBeNull();
+    expect(v.rateMissing).toBe(true);
+  });
+
+  it('un equivalente en la misma moneda o con importes inválidos no se usa', async () => {
+    const { commissionAmounts } = await import('@/lib/treasury/distributor-statement');
+    const same = commissionAmounts({ currencyCode: 'USD', subtotal: 100, net: 100, payEquivalent: { currencyCode: 'USD', subtotal: 100, net: 100, rate: 1 } });
+    expect(same.stored).toBeNull();
+    expect(same.currency).toBe('USD');
+    const bad = commissionAmounts({
+      currencyCode: 'MXN',
+      subtotal: 100,
+      net: 100,
+      payEquivalent: { currencyCode: 'USD', subtotal: Number.NaN, net: Number.NaN, rate: 18 },
+    });
+    expect(bad.currency).toBe('MXN');
+    expect(bad.net).toBe(100);
+  });
+
+  it('el tipo de cambio se lee con dos a cuatro decimales', async () => {
+    const { exchangeRateLabel } = await import('@/lib/treasury/distributor-statement');
+    expect(exchangeRateLabel(18.82707333)).toBe('18.8271');
+    expect(exchangeRateLabel(18.5)).toBe('18.50');
+    expect(exchangeRateLabel(0)).toBe('—');
+    expect(exchangeRateLabel(null)).toBe('—');
+  });
+});

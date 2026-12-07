@@ -69,7 +69,7 @@ function PaymentCell({ group }: { group: StatementKitBonusGroup }) {
       : group.status === 'held'
         ? (group.holdReason ?? '').trim().toUpperCase() === 'REGIME_MISSING'
           ? 'Falta su régimen fiscal'
-          : 'No se paga mientras esté apartado'
+          : (group.holdMessage ?? '').trim() || 'No se paga mientras esté apartado'
         : '—';
   return <span className="whitespace-nowrap text-xs text-muted-foreground">{text}</span>;
 }

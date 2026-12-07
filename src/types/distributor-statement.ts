@@ -77,6 +77,13 @@ export interface StatementCommission {
   payoutAmount: number | null;
   /** Retención por convenio con la empresa aplicada a este pago. */
   companyWithheld: number;
+  /**
+   * La misma comisión en la MONEDA DE PAGO del distribuidor (la de Tesorería › Comisiones). Solo llega cuando la
+   * moneda guardada es otra y hay tipo de cambio del periodo; `rate` = pesos por 1 unidad de la moneda de pago.
+   */
+  payEquivalent?: { currencyCode: string; subtotal: number; net: number; rate: number } | null;
+  /** La comisión está en otra moneda que la de pago y NO hay tipo de cambio del periodo para convertirla. */
+  payRateMissing?: boolean;
   /** Depósito registrado para su recibo de nómina (Tesorería › Comisiones › Pagos y recibos). */
   receiptPayment: {
     paymentId: string;
@@ -111,6 +118,8 @@ export interface StatementKitBonusGroup {
   status: StatementKitBonusStatus;
   /** Por qué está apartado (REGIME_MISSING) o null. */
   holdReason: string | null;
+  /** El mismo motivo en palabras, listo para mostrar (lo arma el API). */
+  holdMessage?: string | null;
   currencyCode: string;
   regime: string;
   bonuses: number;
@@ -150,6 +159,8 @@ export interface DistributorStatement {
   totals: StatementTotals[];
   commissions: StatementCommission[];
   kitBonuses: StatementKitBonusGroup[];
+  /** Kits de sus inscritos que hoy no generan bono (kit sin regla de bono o sin tipo de cambio): no se listan arriba. */
+  kitBonusesWithoutAmount?: number;
   cedeaBonuses: StatementCedeaBonus[];
   /** Etapa 2 (movimientos manuales): llega vacío. */
   manualEntries: unknown[];
