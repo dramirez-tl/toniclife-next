@@ -10,22 +10,19 @@ import {
   fetchBankAccounts,
   selectSelectedCustomer,
   selectCustomersError,
-  updateCustomer,
 } from '@/store/slices/customersSlice';
-import { CustomerStatus } from '@/types/customer';
 import { selectUserPermissions, selectUserRoles } from '@/store/slices/authSlice';
 import { customersService } from '@/services/customers.service';
-import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { promotionsService } from '@/services/promotions.service';
 import type { ManualGrantRequest, PromotionComponent } from '@/types/promotion';
 import { toast } from 'sonner';
 import { DistributorPeriodActivity } from '@/components/distributor/DistributorPeriodActivity';
 import { DistributorDetailTabs } from './DistributorDetailTabs';
+import { DistributorFichaHeader } from './DistributorFichaHeader';
 import { WhatsAppPreferencesCard } from './WhatsAppPreferencesCard';
 import { useCustomerFiscalEditor } from '@/components/admin/billing/invoices/useCustomerFiscalEditor';
 import {
-  ArrowLeftIcon,
   UserIcon,
   EnvelopeIcon,
   PhoneIcon,
@@ -93,20 +90,6 @@ function FiscalDataEditButton({
   );
 }
 
-const statusColors: Record<string, string> = {
-  active: 'bg-green-100 text-green-800',
-  inactive: 'bg-gray-100 text-gray-800',
-  pending: 'bg-yellow-100 text-yellow-800',
-  suspended: 'bg-red-100 text-red-800',
-};
-
-const statusLabels: Record<string, string> = {
-  active: 'Activo',
-  inactive: 'Inactivo',
-  pending: 'Pendiente',
-  suspended: 'Suspendido',
-};
-
 export default function DetalleDistribuidorPage() {
   const params = useParams();
   const id = params.id as string;
@@ -114,7 +97,6 @@ export default function DetalleDistribuidorPage() {
   const customer = useAppSelector(selectSelectedCustomer);
   const error = useAppSelector(selectCustomersError);
   const [isLoading, setIsLoading] = useState(true);
-  const [statusChangeLoading, setStatusChangeLoading] = useState(false);
 
   useEffect(() => {
     const loadCustomer = async () => {
@@ -127,14 +109,12 @@ export default function DetalleDistribuidorPage() {
     loadCustomer();
   }, [dispatch, id]);
 
-  const handleStatusChange = async (newStatus: CustomerStatus) => {
-    if (!customer) return;
-    setStatusChangeLoading(true);
-    await dispatch(updateCustomer({ id: customer.id, data: { status: newStatus } }));
-    setStatusChangeLoading(false);
-  };
+  // Al volver de «Red» la ficha de ESTE distribuidor ya está en memoria: el
+  // encabezado y las pestañas se quedan a la vista y solo el contenido espera a
+  // que termine de refrescarse (así no se pierde el hilo al cambiar de pestaña).
+  const inMemory = customer?.id === id;
 
-  if (isLoading) {
+  if (isLoading && !inMemory) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
         <div className="flex items-center gap-3">
@@ -145,7 +125,7 @@ export default function DetalleDistribuidorPage() {
     );
   }
 
-  if (error) {
+  if (error && !isLoading) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
         <div className="text-center">
@@ -183,70 +163,13 @@ export default function DetalleDistribuidorPage() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <div className="bg-white border-b">
-        <div className="px-4 sm:px-6 lg:px-8 py-6">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-4">
-              <Link
-                href="/admin/distribuidores"
-                className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
-              >
-                <ArrowLeftIcon className="h-5 w-5 text-gray-600" />
-              </Link>
-              <div>
-                <div className="flex items-center gap-3">
-                  <h1 className="text-2xl font-bold text-gray-900">
-                    {customer.firstName} {customer.lastName}
-                  </h1>
-                  <span
-                    className={`px-3 py-1 rounded-full text-xs font-medium ${
-                      statusColors[customer.status]
-                    }`}
-                  >
-                    {statusLabels[customer.status]}
-                  </span>
-                </div>
-                <div className="flex items-center gap-4 mt-1">
-                  <span className="text-gray-500">
-                    {customer.customerType === 'distributor' ? 'Distribuidor' : 'Cliente'}
-                  </span>
-                  <code className="text-sm bg-gray-100 px-2 py-1 rounded">
-                    {customer.customerNumber || '-'}
-                  </code>
-                </div>
-              </div>
-            </div>
-            <div className="flex items-center gap-3">
-              <Link
-                href={`/admin/distribuidores/${customer.id}/editar`}
-                className="flex items-center gap-2 px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
-              >
-                <PencilIcon className="h-4 w-4" />
-                Editar
-              </Link>
-              <SearchableSelect
-                options={[
-                  { value: 'active', label: 'Activar' },
-                  { value: 'inactive', label: 'Desactivar' },
-                  { value: 'pending', label: 'Pendiente' },
-                  { value: 'suspended', label: 'Suspender' },
-                ]}
-                value={customer.status}
-                onChange={(val) => handleStatusChange(val as CustomerStatus)}
-                showAllOption={false}
-                disabled={statusChangeLoading}
-              />
-            </div>
-          </div>
-        </div>
-      </div>
+      {/* Encabezado y barra de pestañas: los mismos en la ficha y en la página de la red. */}
+      <DistributorFichaHeader customer={customer} withNav={customer.customerType === 'distributor'} />
 
-      <div className="px-4 sm:px-6 lg:px-8 py-8">
         <DistributorDetailTabs
           customerId={customer.id}
           isDistributor={customer.customerType === 'distributor'}
-          profile={
+          profile={isLoading ? <FichaContentLoading /> : (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* Main Info */}
           <div className="lg:col-span-2 space-y-6">
@@ -597,9 +520,18 @@ export default function DetalleDistribuidorPage() {
             </div>
           </div>
         </div>
-          }
+          )}
         />
-      </div>
+    </div>
+  );
+}
+
+/** El contenido de «Perfil» mientras la ficha se refresca (el encabezado y las pestañas ya están a la vista). */
+function FichaContentLoading() {
+  return (
+    <div className="flex items-center justify-center gap-3 py-24" role="status">
+      <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-[#3E667D]" aria-hidden />
+      <span className="text-gray-600">Cargando información...</span>
     </div>
   );
 }
