@@ -4,6 +4,15 @@
 // Etapa 1 = SOLO CONSULTA: lo que el sistema tiene registrado de un distribuidor
 // (comisiones por periodo, bonos de inscripción y bono CEDEA) con su pago y su
 // comprobante. Los totales por moneda los calcula el API: aquí no se recalcula dinero.
+//
+// Etapa 2 = MOVIMIENTOS MANUALES (adeudo anterior, pago hecho por fuera, ajustes) y
+// Etapa 3 = RECIBO LIBRE («timbrado libre»: recibo de nómina por un importe capturado,
+// con ISR calculado o capturado, que puede cubrir comisiones, bonos o adeudos).
+// Backend: POST /mlm/statements/:customerId/entries[/:entryId/revert],
+// POST /mlm/statements/:customerId/free-receipts[/preview] y
+// POST|GET /mlm/statements/free-receipts/:receiptId/(stamp|revert|pdf|xml).
+// Necesitan la migración 228: mientras no esté aplicada el API responde
+// `capabilities.migrationPending = true` y 409 MIGRATION_PENDING en cada escritura.
 
 /** Comprobante fiscal ligado a un pago: recibo de nómina de la empresa o CFDI del distribuidor. */
 export interface StatementReceipt {
@@ -94,6 +103,8 @@ export interface StatementCommission {
     total: number;
   } | null;
   receipt: StatementReceipt | null;
+  /** Recibo libre vivo que cubre esta comisión (su depósito y su recibo se manejan desde ese recibo libre). */
+  freeReceiptId?: string | null;
 }
 
 export type StatementKitBonusStatus = 'pending' | 'held' | 'paid' | 'excluded';
@@ -134,6 +145,8 @@ export interface StatementKitBonusGroup {
   paymentIds: string[];
   receipt: StatementReceipt | null;
   items: StatementKitBonusItem[];
+  /** Recibo libre vivo que cubre TODO el grupo (null si solo cubre una parte o ninguna). */
+  freeReceiptId?: string | null;
 }
 
 export interface StatementCedeaBonus {
@@ -151,6 +164,173 @@ export interface StatementCedeaBonus {
   receipt: StatementReceipt | null;
 }
 
+/** Lo que la sesión puede hacer en el estado de cuenta. */
+export interface StatementCapabilities {
+  /** Puede capturar movimientos y recibos libres (permiso de Tesorería). */
+  canWrite: boolean;
+  /** El timbrado libre está encendido (lo enciende Sistemas cuando Contabilidad lo autoriza). */
+  freeReceiptsEnabled: boolean;
+  /** Falta aplicar la migración 228: las listas llegan vacías y las escrituras responden 409. */
+  migrationPending: boolean;
+}
+
+export type StatementEntryType = 'debt' | 'payment' | 'adjustment_credit' | 'adjustment_debit';
+export type StatementConcept = 'commission' | 'kit_bonus' | 'rank_bonus' | 'cedea_bonus' | 'other';
+
+/** Movimiento capturado a mano por Tesorería. El importe siempre es positivo: el signo lo da el tipo. */
+export interface StatementManualEntry {
+  entryId: string;
+  entryType: StatementEntryType;
+  concept: StatementConcept;
+  periodId: string | null;
+  periodName: string | null;
+  /** YYYY-MM-DD */
+  entryDate: string;
+  currencyCode: string;
+  amount: number;
+  reference: string | null;
+  notes: string;
+  createdAt: string;
+  createdByName: string | null;
+  revertedAt: string | null;
+  revertReason: string | null;
+  revertedByName: string | null;
+  /** Recibo libre VIVO que cubre este adeudo (solo los adeudos se cubren). */
+  freeReceiptId: string | null;
+}
+
+export type FreeReceiptIsrMode = 'calculated' | 'captured';
+export type FreeReceiptCoverKind = 'commission' | 'kit_bonus' | 'manual_entry';
+
+export interface StatementFreeReceiptCover {
+  kind: FreeReceiptCoverKind;
+  /** commissionId, itemId de la línea del kit o entryId, según `kind`. */
+  id: string;
+  label: string;
+  amount: number;
+}
+
+/** Recibo libre: recibo de nómina (asimilados, pesos) por un importe capturado a mano. */
+export interface StatementFreeReceipt {
+  receiptId: string;
+  concept: StatementConcept;
+  description: string;
+  periodId: string | null;
+  periodName: string | null;
+  periodStart: string;
+  periodEnd: string;
+  currencyCode: string;
+  subtotal: number;
+  isr: number;
+  total: number;
+  isrMode: FreeReceiptIsrMode;
+  /** ISR que da la tarifa sobre el subtotal (referencia). */
+  calculatedIsr: number;
+  /** YYYY-MM-DD */
+  paidAt: string;
+  reference: string | null;
+  notes: string;
+  createdAt: string;
+  createdByName: string | null;
+  revertedAt: string | null;
+  revertReason: string | null;
+  revertedByName: string | null;
+  receipt: StatementReceipt | null;
+  covers: StatementFreeReceiptCover[];
+}
+
+// ── Peticiones de las etapas 2 y 3 ───────────────────────────────────────────
+
+export interface CreateStatementEntryInput {
+  entryType: StatementEntryType;
+  concept: StatementConcept;
+  periodId?: string | null;
+  entryDate: string;
+  currencyCode?: string | null;
+  amount: number;
+  reference?: string | null;
+  notes: string;
+}
+
+export interface FreeReceiptCoversInput {
+  commissionIds?: string[];
+  kitBonusItemIds?: string[];
+  entryIds?: string[];
+}
+
+export interface FreeReceiptInput {
+  concept: StatementConcept;
+  description: string;
+  periodId?: string | null;
+  periodStart: string;
+  periodEnd: string;
+  subtotal: number;
+  isrMode: FreeReceiptIsrMode;
+  /** Obligatorio cuando `isrMode` es `captured`. */
+  isr?: number;
+  paidAt: string;
+  reference?: string | null;
+  notes: string;
+  covers?: FreeReceiptCoversInput;
+  bonusFrom?: string;
+  bonusTo?: string;
+}
+
+export interface FreeReceiptIssue {
+  code: string;
+  message: string;
+}
+
+export interface FreeReceiptPreviewCover {
+  kind: FreeReceiptCoverKind;
+  id: string;
+  label: string;
+  subtotal: number | null;
+  isr: number | null;
+  amount: number;
+}
+
+/** Vista previa del recibo libre: lo calcula el servidor, no escribe nada. */
+export interface FreeReceiptPreview {
+  /** El timbrado libre está encendido. */
+  enabled: boolean;
+  /** Se puede registrar tal cual (sin errores y encendido). */
+  canCreate: boolean;
+  concept: StatementConcept;
+  description: string;
+  periodId: string | null;
+  periodName: string | null;
+  periodStart: string;
+  periodEnd: string;
+  currencyCode: string;
+  subtotal: number;
+  isrMode: FreeReceiptIsrMode;
+  calculatedIsr: number;
+  isr: number;
+  /** isr − calculatedIsr */
+  isrDifference: number;
+  total: number;
+  paidAt: string;
+  reference: string | null;
+  notes: string;
+  payrollReady: boolean;
+  payrollMissing: string[];
+  covers: FreeReceiptPreviewCover[];
+  coveredSubtotal: number | null;
+  coveredAmount: number | null;
+  errors: FreeReceiptIssue[];
+  warnings: FreeReceiptIssue[];
+}
+
+export interface FreeReceiptStampResult {
+  receiptId: string;
+  invoiceId: string | null;
+  status: string;
+  uuid: string | null;
+  folio: string | null;
+  error: string | null;
+}
+
 export interface DistributorStatement {
   customer: StatementCustomer;
   generatedAt: string;
@@ -162,10 +342,12 @@ export interface DistributorStatement {
   /** Kits de sus inscritos que hoy no generan bono (kit sin regla de bono o sin tipo de cambio): no se listan arriba. */
   kitBonusesWithoutAmount?: number;
   cedeaBonuses: StatementCedeaBonus[];
-  /** Etapa 2 (movimientos manuales): llega vacío. */
-  manualEntries: unknown[];
-  /** Etapa 3 (timbrado libre): llega vacío. */
-  freeReceipts: unknown[];
+  /** Etapa 2: movimientos manuales de Tesorería, vivos y revertidos, del más reciente al más antiguo. */
+  manualEntries: StatementManualEntry[];
+  /** Etapa 3: recibos libres («timbrado libre»), vivos y revertidos. */
+  freeReceipts: StatementFreeReceipt[];
+  /** Qué se puede hacer en esta sesión. Un API anterior a las etapas 2 y 3 no lo manda. */
+  capabilities?: StatementCapabilities;
 }
 
 export interface DistributorStatementQuery {

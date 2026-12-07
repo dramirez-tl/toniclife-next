@@ -2,13 +2,15 @@
 
 // StatementSummary — arriba del estado de cuenta: lo ganado, lo pagado y lo que falta por
 // pagar, POR MONEDA (nunca se suman monedas), y si al distribuidor se le puede timbrar su
-// recibo de nómina. Las cifras son las del API: aquí no se recalcula dinero.
+// recibo de nómina. Las cifras son las del API: aquí no se recalcula dinero. Con movimientos
+// manuales lo pendiente puede llegar en negativo: se enseña como «Pagado de más».
 
 import Link from 'next/link';
 import { CheckCircleIcon, ExclamationTriangleIcon, InformationCircleIcon } from '@heroicons/react/24/outline';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { hasEstimate, payrollNote, regimeLabel, showsHeld, sortedTotals } from '@/lib/treasury/distributor-statement';
+import { ledgerTotalsNote, pendingTotalView } from '@/lib/treasury/statement-movements';
 import type { DistributorStatement } from '@/types/distributor-statement';
 import { formatMoney } from '../treasury-format';
 
@@ -27,12 +29,14 @@ export function StatementSummary({ statement }: { statement: DistributorStatemen
   const note = payrollNote(statement.customer);
   const NoteIcon = note.tone === 'ok' ? CheckCircleIcon : note.tone === 'warn' ? ExclamationTriangleIcon : InformationCircleIcon;
   const noteColor = note.tone === 'ok' ? 'text-green-700' : note.tone === 'warn' ? 'text-amber-700' : 'text-muted-foreground';
+  const ledgerNote = ledgerTotalsNote(statement);
 
   return (
     <div className="space-y-3">
       {totals.map((t) => {
         const currency = (t.currencyCode || 'MXN').trim().toUpperCase();
         const held = showsHeld(t);
+        const pending = pendingTotalView(t.pending);
         return (
           <Card key={currency} className="py-4" data-testid={`statement-totals-${currency}`}>
             <CardContent className="flex flex-col gap-3 px-4 lg:flex-row lg:items-stretch">
@@ -44,7 +48,12 @@ export function StatementSummary({ statement }: { statement: DistributorStatemen
               <div className={`grid flex-1 gap-3 sm:grid-cols-2 ${held ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
                 <Stat label="Ganado" value={formatMoney(t.earned, currency)} hint="Comisiones de periodos cerrados y bonos" />
                 <Stat label="Pagado" value={formatMoney(t.paid, currency)} hint="Con pago registrado" valueClassName="text-green-700" />
-                <Stat label="Por pagar" value={formatMoney(t.pending, currency)} hint="Sin pago registrado" valueClassName="text-amber-700" />
+                <Stat
+                  label={pending.label}
+                  value={formatMoney(pending.amount, currency)}
+                  hint={pending.hint}
+                  valueClassName={pending.overpaid ? 'text-red-700' : 'text-amber-700'}
+                />
                 {held && (
                   <Stat
                     label="Apartado"
@@ -58,6 +67,12 @@ export function StatementSummary({ statement }: { statement: DistributorStatemen
           </Card>
         );
       })}
+
+      {ledgerNote && (
+        <p className="text-xs text-muted-foreground" data-testid="statement-ledger-note">
+          {ledgerNote}
+        </p>
+      )}
 
       {hasEstimate(statement) && (
         <p className="text-xs text-muted-foreground">

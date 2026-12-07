@@ -2,7 +2,9 @@
 
 // StatementCommissionsTable — «Comisiones por periodo» del estado de cuenta: qué generó en
 // cada periodo, si ya se pagó (cuándo y con qué referencia) y su recibo. Los últimos 12
-// periodos a la vista; el resto tras «Ver todos los periodos». Solo consulta.
+// periodos a la vista; el resto tras «Ver todos los periodos». Solo consulta. La comisión que cubre
+// un recibo libre lleva la marca «Cubierto por recibo libre» (baja a ese recibo) y el estatus del
+// comprobante de ESE recibo.
 
 import { Fragment, useState } from 'react';
 import Link from 'next/link';
@@ -22,8 +24,10 @@ import {
   splitCommissions,
   taxParts,
 } from '@/lib/treasury/distributor-statement';
-import type { StatementCommission } from '@/types/distributor-statement';
+import { coveredReceiptView } from '@/lib/treasury/statement-movements';
+import type { StatementCommission, StatementFreeReceipt } from '@/types/distributor-statement';
 import { COMMISSION_TYPE_LABELS, formatDateOnly, formatMoney } from '../treasury-format';
+import { StatementFreeReceiptMark } from './StatementFreeReceiptMark';
 import { StatementReceiptCell } from './StatementReceiptCell';
 
 const HEAD = 'text-xs font-medium uppercase tracking-wide text-muted-foreground';
@@ -84,7 +88,16 @@ function PaymentCell({ row }: { row: StatementCommission }) {
   );
 }
 
-export function StatementCommissionsTable({ rows, customerNumber }: { rows: StatementCommission[]; customerNumber: string }) {
+export function StatementCommissionsTable({
+  rows,
+  customerNumber,
+  freeReceipts,
+}: {
+  rows: StatementCommission[];
+  customerNumber: string;
+  /** Recibos libres del estado de cuenta: de ahí sale el comprobante de una comisión cubierta. */
+  freeReceipts?: StatementFreeReceipt[];
+}) {
   const [showAll, setShowAll] = useState(false);
   const { recent, older } = splitCommissions(rows);
   const visible = showAll ? [...recent, ...older] : recent;
@@ -162,7 +175,10 @@ export function StatementCommissionsTable({ rows, customerNumber }: { rows: Stat
                   <PaymentCell row={row} />
                 </TableCell>
                 <TableCell className="align-top whitespace-normal">
-                  <StatementReceiptCell view={commissionReceiptView(row)} />
+                  <div className="flex flex-col items-start gap-1">
+                    {row.freeReceiptId ? <StatementFreeReceiptMark receiptId={row.freeReceiptId} /> : null}
+                    <StatementReceiptCell view={coveredReceiptView(row.freeReceiptId, freeReceipts) ?? commissionReceiptView(row)} />
+                  </div>
                 </TableCell>
                 <TableCell className="align-top text-right">
                   {href && (

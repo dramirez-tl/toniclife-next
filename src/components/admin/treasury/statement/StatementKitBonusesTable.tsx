@@ -3,7 +3,8 @@
 // StatementKitBonusesTable — «Bonos de inscripción» del estado de cuenta: un renglón por
 // grupo como lo paga Tesorería (por semana mientras está por pagar; por depósito una vez
 // pagado), con su pago y su comprobante. Cada renglón se abre para ver a los inscritos
-// (número, kit, fecha de compra y folio). Solo consulta.
+// (número, kit, fecha de compra y folio). Solo consulta. El grupo que pagó un recibo libre lleva la
+// marca «Cubierto por recibo libre» (baja a ese recibo) y el estatus del comprobante de ESE recibo.
 
 import { Fragment, useState } from 'react';
 import Link from 'next/link';
@@ -18,9 +19,11 @@ import {
   regimeLabel,
   sortKitBonuses,
 } from '@/lib/treasury/distributor-statement';
-import type { StatementKitBonusGroup } from '@/types/distributor-statement';
+import { coveredReceiptView } from '@/lib/treasury/statement-movements';
+import type { StatementFreeReceipt, StatementKitBonusGroup } from '@/types/distributor-statement';
 import { formatDateOnly, formatInt, formatMoney } from '../treasury-format';
 import { TaxesText } from './StatementCommissionsTable';
+import { StatementFreeReceiptMark } from './StatementFreeReceiptMark';
 import { StatementReceiptCell } from './StatementReceiptCell';
 
 const HEAD = 'text-xs font-medium uppercase tracking-wide text-muted-foreground';
@@ -112,7 +115,16 @@ function ItemsTable({ group }: { group: StatementKitBonusGroup }) {
   );
 }
 
-export function StatementKitBonusesTable({ groups, customerNumber }: { groups: StatementKitBonusGroup[]; customerNumber: string }) {
+export function StatementKitBonusesTable({
+  groups,
+  customerNumber,
+  freeReceipts,
+}: {
+  groups: StatementKitBonusGroup[];
+  customerNumber: string;
+  /** Recibos libres del estado de cuenta: de ahí sale el comprobante de un grupo cubierto. */
+  freeReceipts?: StatementFreeReceipt[];
+}) {
   const [open, setOpen] = useState<Set<string>>(new Set());
   const sorted = sortKitBonuses(groups);
   const toggle = (key: string) =>
@@ -189,7 +201,10 @@ export function StatementKitBonusesTable({ groups, customerNumber }: { groups: S
                     <PaymentCell group={group} />
                   </TableCell>
                   <TableCell className="align-top whitespace-normal">
-                    <StatementReceiptCell view={kitBonusReceiptView(group)} />
+                    <div className="flex flex-col items-start gap-1">
+                      {group.freeReceiptId ? <StatementFreeReceiptMark receiptId={group.freeReceiptId} /> : null}
+                      <StatementReceiptCell view={coveredReceiptView(group.freeReceiptId, freeReceipts) ?? kitBonusReceiptView(group)} />
+                    </div>
                   </TableCell>
                   <TableCell className="align-top text-right">
                     {href && (
