@@ -168,8 +168,11 @@ export function StatementCommissionsTable({ rows, customerNumber }: { rows: Stat
                   {href && (
                     <Link
                       href={href}
+                      // En otra pestaña (Sistemas, 7-dic-2026): Tesorería no pierde el estado de cuenta que está revisando.
+                      target="_blank"
+                      rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-                      title="Abrir este periodo en Tesorería › Comisiones, buscando al distribuidor"
+                      title="Abrir este periodo en Tesorería › Comisiones, buscando al distribuidor (se abre en otra pestaña)"
                     >
                       Tesorería
                       <ArrowTopRightOnSquareIcon className="h-3.5 w-3.5" aria-hidden />

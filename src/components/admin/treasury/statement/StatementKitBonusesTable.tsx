@@ -195,8 +195,11 @@ export function StatementKitBonusesTable({ groups, customerNumber }: { groups: S
                     {href && (
                       <Link
                         href={href}
+                        // En otra pestaña (Sistemas, 7-dic-2026): Tesorería no pierde el estado de cuenta que está revisando.
+                        target="_blank"
+                        rel="noopener noreferrer"
                         className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-                        title="Abrir estas fechas en Tesorería › Bono de inscripción, buscando al patrocinador"
+                        title="Abrir estas fechas en Tesorería › Bono de inscripción, buscando al patrocinador (se abre en otra pestaña)"
                       >
                         Tesorería
                         <ArrowTopRightOnSquareIcon className="h-3.5 w-3.5" aria-hidden />
