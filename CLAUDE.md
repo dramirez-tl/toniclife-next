@@ -54,7 +54,9 @@ Ver también el `../CLAUDE.md` raíz.
 - **Estado global UI:** Zustand 5 + Redux Toolkit (coexisten, ver deuda técnica)
 - **Forms:** `react-hook-form` + `zod` (vía `@hookform/resolvers`)
 - **Deploy:** Vercel (output `standalone`, `@vercel/analytics` activos)
-- **Pagos:** `@stripe/stripe-js` + `@stripe/react-stripe-js`
+- **Pagos:** la web NO carga Stripe (se quitaron `@stripe/stripe-js` y `@stripe/react-stripe-js` el
+  7-dic-2026). El pago es por redirección: el API crea el pago y devuelve `paymentUrl`; la web solo
+  manda al cliente ahí (checkout, carrito compartido, inscripción).
 - **Extras notables:** `@xyflow/react` (visualización de red MLM), `jspdf`
   (exportes), `canvas-confetti`, `date-fns`.
 
@@ -528,7 +530,6 @@ src/
 ├── hooks/                  # React Query hooks + key factories (15+ hooks)
 ├── lib/
 │   ├── axios.ts            # Cliente HTTP con interceptores
-│   ├── stripe.ts           # Init Stripe
 │   └── utils.ts            # cn() helper, formatters
 ├── services/               # Clases singleton que hablan con el API (36 archivos)
 ├── store/                  # 🟥 Redux Toolkit (legacy) — 3 slices
@@ -578,7 +579,6 @@ dejar al cliente con la pantalla de pago rota.
 - **Variables requeridas en Vercel:**
   - `NEXT_PUBLIC_API_URL` — URL del backend (Railway prod/staging).
   - `NODE_ENV`.
-  - `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`.
   - `NEXT_PUBLIC_BASE_URL` — para `metadataBase` en `app/layout.tsx`.
     **Pendiente documentar en `.env.example`.**
   - `LAUNCH_DATE` / `NEXT_PUBLIC_LAUNCH_DATE` — candado de lanzamiento opcional (producción: `2026-11-02T06:00:00-06:00`, lunes 2-nov-2026 6:00 a. m. CDMX; `/mantenimiento` muestra "Estamos trabajando para ti" + contador y el candado se apaga solo; bypass con la cookie de `/config_sistemas`).
