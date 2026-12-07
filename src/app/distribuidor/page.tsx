@@ -47,6 +47,7 @@ import {
 } from '@/hooks/useDistributor';
 import { useMyCourses } from '@/hooks/useCourses';
 import { useCurrentPeriod, useCommissionPeriods, periodsUpToCurrent } from '@/hooks/useCommissions';
+import { homeCommissionTile } from '@/lib/commissions/current-period-estimate';
 import { useStorefrontAccess } from '@/hooks/useStorefrontAccess';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { localeLanguage } from '@/i18n/config';
@@ -350,10 +351,11 @@ export default function DistribuidorDashboard() {
 
   // Comisión del PERIODO ANTERIOR (lo cobrado en el último cierre): con el
   // periodo actual seleccionado, la tarjeta de comisiones muestra ese monto
-  // — las del periodo en curso no existen hasta el cierre. Viene en el mismo
-  // payload del dashboard (previousPeriodCommissions); ya no se pide un
-  // segundo dashboard. Moneda REAL según el API (moneda del distribuidor si
-  // hubo tasa del periodo; MXN si no se pudo convertir).
+  // SOLO mientras el periodo en curso no tenga comisión calculada (ver
+  // currentPeriodHasEstimate). Viene en el mismo payload del dashboard
+  // (previousPeriodCommissions); ya no se pide un segundo dashboard. Moneda
+  // REAL según el API (moneda del distribuidor si hubo tasa del periodo; MXN
+  // si no se pudo convertir).
   const prevPeriodNet = previousPeriodCommissions
     ? toNumber(
         previousPeriodCommissions.netAfterWithholdings ??
@@ -367,11 +369,20 @@ export default function DistribuidorDashboard() {
   // no trae netAfterWithholdings se calcula aquí (totalNet - retenciones),
   // igual que lo hace el API para previousPeriodCommissions: el mismo periodo
   // debe mostrar el MISMO monto venga de donde venga.
-  const pastPeriodNet =
+  const shownPeriodNet =
     commissionsSummary?.netAfterWithholdings != null
       ? toNumber(commissionsSummary.netAfterWithholdings)
       : toNumber(commissionsSummary?.totalNet) -
         toNumber(commissionsSummary?.companyWithholdings);
+  // Periodo EN CURSO con comisión ya calculada: desde el 7-dic-2026
+  // (autorizado por Dirección) se muestra «al último cálculo», como en la
+  // ficha del admin. El API recalcula el periodo abierto varias veces al día.
+  const commissionTile = homeCommissionTile({
+    isCurrentShown,
+    currentTotalNet: toNumber(commissionsSummary?.totalNet),
+    previousNet: prevPeriodNet,
+    previousName: prevPeriodName,
+  });
 
   const copyLinkMutation = useCopyReferralLink();
   const shareLinkMutation = useShareReferralLink();
@@ -946,11 +957,28 @@ export default function DistribuidorDashboard() {
                 <div className="grid grid-cols-1 divide-y sm:grid-cols-3 sm:divide-y-0 sm:divide-x divide-gray-100">
                   <div className={statCell}>
                     <CurrencyDollarIcon className={statIcon} />
-                    {isCurrentShown ? (
-                      prevPeriodNet != null && prevPeriodName ? (
+                    {commissionTile !== 'past' ? (
+                      commissionTile === 'estimate' ? (
                         <>
-                          {/* Lo COBRADO del último cierre (neto tras retenciones);
-                              lo del periodo en curso no existe hasta cerrar. */}
+                          {/* Periodo en curso: comisión «al último cálculo»
+                              (estimado, neto tras retenciones). */}
+                          <p className={statValue}>
+                            {formatMoneyIn(
+                              shownPeriodNet,
+                              commissionsSummary?.currencyCode || currencyCode,
+                            )}
+                          </p>
+                          <div className={statText}>
+                            <p className={statLabel}>{t('stats.commissions')}</p>
+                            <p className={statHint}>
+                              {t('stats.commissionsEstimateHint', { currency: commissionsSummary?.currencyCode || currencyCode })}
+                            </p>
+                          </div>
+                        </>
+                      ) : commissionTile === 'previous' && prevPeriodNet != null ? (
+                        <>
+                          {/* Aún sin comisión calculada en el periodo en curso:
+                              lo COBRADO del último cierre (neto tras retenciones). */}
                           <p className={statValue}>
                             {formatMoneyIn(prevPeriodNet, prevPeriodCurrency)}
                           </p>
@@ -958,15 +986,15 @@ export default function DistribuidorDashboard() {
                             <p className={statLabel}>
                               {t('stats.commissionsPrevPeriod', { period: prevPeriodName })}
                             </p>
-                            <p className={statHint}>{t('stats.currentAtCloseHint')}</p>
+                            <p className={statHint}>{t('stats.currentNoEstimateHint')}</p>
                           </div>
                         </>
                       ) : (
                         <>
-                          <p className={statValueMuted}>{t('stats.atClose')}</p>
+                          <p className={statValueMuted}>{t('stats.noEstimate')}</p>
                           <div className={statText}>
                             <p className={statLabel}>{t('stats.commissions')}</p>
-                            <p className={statHint}>{t('stats.commissionsAtClose')}</p>
+                            <p className={statHint}>{t('stats.commissionsNoEstimate')}</p>
                           </div>
                         </>
                       )
@@ -974,7 +1002,7 @@ export default function DistribuidorDashboard() {
                       <>
                         <p className={statValue}>
                           {formatMoneyIn(
-                            pastPeriodNet,
+                            shownPeriodNet,
                             commissionsSummary?.currencyCode || currencyCode,
                           )}
                         </p>

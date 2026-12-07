@@ -10,8 +10,10 @@ import {
   CommissionTable,
   CommissionChart,
   CommissionBreakdown,
+  CurrentPeriodCommissionCard,
   RankRoadmap,
 } from '@/components/commissions';
+import { currentPeriodEstimate } from '@/lib/commissions/current-period-estimate';
 import {
   useCustomerCommissions,
   useCurrentPeriod,
@@ -144,13 +146,27 @@ function ComisionesContent() {
     return Number(b?.periodNumber ?? b?.period_number ?? 0) - Number(a?.periodNumber ?? a?.period_number ?? 0);
   });
   const currentPeriod = periodsArray.find((p: any) => p.id === selectedPeriodId);
-  // Periodo en curso (abierto): las comisiones aún no son finales, así que se
-  // ocultan los montos hasta el cierre; solo se muestran en periodos pasados.
+  // Periodo en curso (abierto): las comisiones aún no son finales. Desde el
+  // 7-dic-2026 (autorizado por Dirección) se muestra la comisión «al último
+  // cálculo», como la ve el admin en la ficha: el API recalcula el periodo
+  // abierto varias veces al día. El detalle por nivel y el estado de cuenta
+  // siguen siendo solo de periodos cerrados.
   const isActivePeriod = currentPeriod?.status === 'open';
   const hasActiveFilters = filterType !== 'all' || filterStatus !== 'all';
 
-  // Comisión del PERIODO ANTERIOR: en el periodo en curso el empty-state
-  // muestra lo del último cierre (las del actual no existen hasta cerrar).
+  // Estimado del periodo EN CURSO: siempre SIN los filtros de tipo/estado,
+  // para que un filtro no lo haga pasar por «sin cálculo». Con los filtros en
+  // "todos" es la misma consulta de arriba (misma clave: una sola petición).
+  const { data: currentEstimateData, isLoading: isLoadingCurrentEstimate } = useCustomerCommissions(
+    user?.customerId || '',
+    { periodId: selectedPeriodId || undefined },
+    !!user?.customerId && !!selectedPeriodId && isActivePeriod,
+  );
+  const currentEstimate = currentPeriodEstimate(isActivePeriod ? currentEstimateData : null);
+  const currentEstimateCurrency = currentEstimate.currencyCode || currencyCode;
+
+  // Comisión del PERIODO ANTERIOR: en el periodo en curso se muestra también
+  // lo cobrado en el último cierre, para dar contexto.
   // sortedPeriods va descendente → el anterior es el siguiente en la lista.
   const selectedIdx = sortedPeriods.findIndex(
     (p: any) => p?.id === selectedPeriodId,
@@ -210,14 +226,25 @@ function ComisionesContent() {
                 </div>
               </div>
 
-              {/* Quick stats en el header. En periodo en curso se ocultan los
-                  montos (se calculan al cierre); solo se ven en periodos pasados. */}
+              {/* Quick stats en el header. En periodo en curso: la comisión «al
+                  último cálculo» (estimado); en periodos pasados, lo definitivo. */}
               {isActivePeriod ? (
                 <div className="flex flex-wrap gap-4 mt-6">
-                  <div className="flex items-center gap-2 bg-white/10 backdrop-blur-sm rounded-full px-4 py-2 border border-white/20">
-                    <CalendarDaysIcon className="h-4 w-4 text-white/80" />
-                    <span className="text-white/80 text-sm">{t('calculatedAtClose')}</span>
-                  </div>
+                  {currentEstimate.exists ? (
+                    <div className="flex items-center gap-2 bg-white/10 backdrop-blur-sm rounded-full px-4 py-2 border border-white/20">
+                      <SparklesIcon className="h-4 w-4 text-white/80" />
+                      <span className="text-white/80 text-sm">{t('estimateChip')}</span>
+                      <span className="text-white font-bold">
+                        {new Intl.NumberFormat(currentEstimateCurrency === 'USD' ? 'en-US' : 'es-MX', { style: 'currency', currency: currentEstimateCurrency, minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(currentEstimate.net)}
+                      </span>
+                      <span className="text-[10px] font-semibold bg-white/20 text-white/80 px-1.5 py-0.5 rounded">{currentEstimateCurrency}</span>
+                    </div>
+                  ) : !isLoadingCurrentEstimate && (
+                    <div className="flex items-center gap-2 bg-white/10 backdrop-blur-sm rounded-full px-4 py-2 border border-white/20">
+                      <CalendarDaysIcon className="h-4 w-4 text-white/80" />
+                      <span className="text-white/80 text-sm">{t('estimateChipEmpty')}</span>
+                    </div>
+                  )}
                 </div>
               ) : commissionsData?.summary && (
                 <div className="flex flex-wrap gap-4 mt-6">
@@ -439,38 +466,20 @@ function ComisionesContent() {
           />
         </div>
 
-        {/* Content based on view mode. En periodo EN CURSO se muestra el mensaje
-            "al cierre" SIN importar el viewMode (table/chart no se renderizan, ni
-            siquiera forzando ?viewMode= por URL), para no filtrar montos. */}
+        {/* Content based on view mode. En periodo EN CURSO se muestra la comisión
+            «al último cálculo» SIN importar el viewMode (table/chart no se
+            renderizan, ni siquiera forzando ?viewMode= por URL): es un estimado
+            y el detalle queda para los periodos cerrados. */}
         {(isActivePeriod || viewMode === 'summary') && (
           isActivePeriod ? (
-            <Card className="border-0 shadow-md">
-              <CardContent className="flex flex-col items-center gap-3 p-10 text-center">
-                <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#3E667D]/10">
-                  <CalendarDaysIcon className="h-7 w-7 text-[#3E667D]" />
-                </div>
-                <h3 className="text-lg font-bold text-gray-900">
-                  {t('closedPeriodTitle')}
-                </h3>
-                <p className="max-w-md text-sm text-gray-500">
-                  {t('closedPeriodBody', { period: currentPeriod?.name ?? t('thisPeriod') })}
-                </p>
-                {/* Lo COBRADO del último cierre, para dar contexto mientras
-                    corre el periodo actual. */}
-                {prevSummaryNet != null && prevPeriod && (
-                  <div className="mt-1 flex items-center gap-2 rounded-full bg-[#3E667D]/10 px-4 py-2">
-                    <SparklesIcon className="h-4 w-4 text-[#3E667D]" />
-                    <span className="text-sm text-gray-600">
-                      {t('prevPeriodTotal', { period: prevPeriod?.name ?? '' })}
-                    </span>
-                    <span className="text-base font-bold text-[#3E667D]">
-                      {new Intl.NumberFormat(currencyCode === 'USD' ? 'en-US' : 'es-MX', { style: 'currency', currency: currencyCode, minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(prevSummaryNet)}
-                    </span>
-                    <span className="text-[10px] font-semibold bg-[#3E667D]/15 text-[#3E667D] px-1.5 py-0.5 rounded">{currencyCode}</span>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+            <CurrentPeriodCommissionCard
+              estimate={currentEstimate}
+              periodName={currentPeriod?.name ?? t('thisPeriod')}
+              currencyCode={currencyCode}
+              isLoading={isLoadingCurrentEstimate}
+              prevPeriodName={prevPeriod?.name ?? null}
+              prevPeriodNet={prevPeriod ? prevSummaryNet : null}
+            />
           ) : (
             <div className="space-y-6">
               <CommissionSummaryCards
