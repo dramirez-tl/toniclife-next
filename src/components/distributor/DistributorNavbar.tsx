@@ -8,6 +8,9 @@
 // Sistemas (Diego, 2-dic-2026): "un navbar para la parte de su foto de perfil,
 // configuraciones y un botón para que revisen rápido si tienen boletos de
 // eventos". En el teléfono sigue la barra azul de pestañas (DistributorTopNav).
+//
+// Queda fija al deslizar la página: eso lo pone el layout del panel en el
+// envoltorio de esta barra (app/distribuidor/layout.tsx), no aquí.
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -34,7 +37,7 @@ export function DistributorNavbar() {
   const onNotifications = pathname === NOTIFICATIONS_HREF;
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-border bg-background/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/80 lg:px-6">
+    <header className="flex h-16 items-center justify-between gap-4 border-b border-border bg-background/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/80 lg:px-6">
       <div className="flex min-w-0 items-center gap-2.5">
         {SectionIcon && (
           <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary/50 text-primary">

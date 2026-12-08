@@ -345,7 +345,7 @@ export function NetworkWorkspace({
         </Tabs>
 
         {withExport && (
-          <div ref={exportRef} className="scroll-mt-4">
+          <div ref={exportRef} className="scroll-mt-4 md:scroll-mt-20">
             <NetworkExportCard periodId={explicitPeriodId} periodName={periodName} isCurrentPeriod={isCurrentShown} />
           </div>
         )}
