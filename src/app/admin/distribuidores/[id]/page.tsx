@@ -20,6 +20,7 @@ import { toast } from 'sonner';
 import { DistributorPeriodActivity } from '@/components/distributor/DistributorPeriodActivity';
 import { DistributorDetailTabs } from './DistributorDetailTabs';
 import { DistributorFichaHeader } from './DistributorFichaHeader';
+import { useDistributorCountry } from './useDistributorCountry';
 import { WhatsAppPreferencesCard } from './WhatsAppPreferencesCard';
 import { useCustomerFiscalEditor } from '@/components/admin/billing/invoices/useCustomerFiscalEditor';
 import {
@@ -37,6 +38,7 @@ import {
   ExclamationTriangleIcon,
   UserGroupIcon,
   ShieldCheckIcon,
+  GlobeAmericasIcon,
 } from '@heroicons/react/24/outline';
 
 /**
@@ -97,6 +99,8 @@ export default function DetalleDistribuidorPage() {
   const customer = useAppSelector(selectSelectedCustomer);
   const error = useAppSelector(selectCustomersError);
   const [isLoading, setIsLoading] = useState(true);
+  // País de la cuenta (customers.country_id) con su moneda, para «Información Personal».
+  const { text: countryName } = useDistributorCountry(customer?.countryId);
 
   useEffect(() => {
     const loadCustomer = async () => {
@@ -213,6 +217,13 @@ export default function DetalleDistribuidorPage() {
                     {customer.birthDate
                       ? new Date(customer.birthDate).toLocaleDateString('es-MX')
                       : '-'}
+                  </p>
+                </div>
+                <div>
+                  <label className="text-sm text-gray-500">País</label>
+                  <p className="font-medium text-gray-900 flex items-center gap-2">
+                    <GlobeAmericasIcon className="h-4 w-4 text-gray-400" />
+                    {countryName}
                   </p>
                 </div>
               </div>

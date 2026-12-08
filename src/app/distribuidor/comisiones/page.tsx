@@ -23,6 +23,8 @@ import {
   useCommissionStructure,
   useCommissionLevelBreakdown,
 } from '@/hooks/useCommissions';
+import { useMyPeriodsFrom } from '@/hooks/useDistributor';
+import { periodsSince } from '@/lib/distributor/periods-since';
 import { useAppSelector } from '@/store/hooks';
 import { selectUser } from '@/store/slices/authSlice';
 import { CommissionType, CommissionStatus } from '@/types/commissions';
@@ -78,6 +80,8 @@ function ComisionesContent() {
 
   // React Query hooks
   const { data: periodsData } = useCommissionPeriods();
+  // El selector solo lista desde el periodo en que la persona arrancó.
+  const periodsFrom = useMyPeriodsFrom();
   const {
     data: commissionsData,
     isLoading: isLoadingCommissions,
@@ -315,7 +319,7 @@ function ComisionesContent() {
                 <div className="flex items-center gap-3 bg-gradient-to-r from-[#3E667D]/5 to-[#3E667D]/10 rounded-xl px-4 py-2.5 border border-[#3E667D]/10">
                   <CalendarDaysIcon className="h-5 w-5 text-[#3E667D]" />
                   <SearchableSelect
-                    options={periodsUpToCurrent(sortedPeriods).map((period: any) => ({
+                    options={periodsSince(periodsUpToCurrent(sortedPeriods), periodsFrom).map((period: any) => ({
                       value: period.id,
                       label: period.isCurrent ? t('periodCurrent', { name: period.name }) : period.name,
                     }))}

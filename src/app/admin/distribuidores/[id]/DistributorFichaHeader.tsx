@@ -1,20 +1,21 @@
 'use client';
 
 // DistributorFichaHeader — encabezado de la ficha: regresar a la lista, nombre,
-// estatus, tipo y número, «Editar» y el cambio de estatus. Lo comparten la ficha
+// estatus, tipo, número y país, «Editar» y el cambio de estatus. Lo comparten la ficha
 // (/admin/distribuidores/[id]) y la página de su red (…/[id]/red) para que al
 // cambiar de pestaña el encabezado no desaparezca. Con `withNav` va sin borde
 // inferior: lo cierra la barra de pestañas (DistributorFichaNav) que sigue.
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeftIcon, PencilIcon } from '@heroicons/react/24/outline';
+import { ArrowLeftIcon, GlobeAmericasIcon, PencilIcon } from '@heroicons/react/24/outline';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { useAppDispatch } from '@/store/hooks';
 import { updateCustomer } from '@/store/slices/customersSlice';
 import type { Customer, CustomerStatus } from '@/types/customer';
+import { useDistributorCountry } from './useDistributorCountry';
 
 const statusColors: Record<string, string> = {
   active: 'bg-green-100 text-green-800',
@@ -37,7 +38,10 @@ const STATUS_OPTIONS = [
   { value: 'suspended', label: 'Suspender' },
 ];
 
-type HeaderCustomer = Pick<Customer, 'id' | 'firstName' | 'lastName' | 'status' | 'customerType' | 'customerNumber'>;
+type HeaderCustomer = Pick<
+  Customer,
+  'id' | 'firstName' | 'lastName' | 'status' | 'customerType' | 'customerNumber' | 'countryId'
+>;
 
 interface DistributorFichaHeaderProps {
   customer: HeaderCustomer;
@@ -48,6 +52,8 @@ interface DistributorFichaHeaderProps {
 export function DistributorFichaHeader({ customer, withNav }: DistributorFichaHeaderProps) {
   const dispatch = useAppDispatch();
   const [statusChangeLoading, setStatusChangeLoading] = useState(false);
+  // De qué país es, a la vista en todas las pestañas (8-dic-2026).
+  const { country } = useDistributorCountry(customer.countryId);
 
   const handleStatusChange = async (newStatus: CustomerStatus) => {
     setStatusChangeLoading(true);
@@ -77,11 +83,17 @@ export function DistributorFichaHeader({ customer, withNav }: DistributorFichaHe
                   {statusLabels[customer.status]}
                 </span>
               </div>
-              <div className="mt-1 flex items-center gap-4">
+              <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
                 <span className="text-gray-500">
                   {customer.customerType === 'distributor' ? 'Distribuidor' : 'Cliente'}
                 </span>
                 <code className="rounded bg-gray-100 px-2 py-1 text-sm">{customer.customerNumber || '-'}</code>
+                {country && (
+                  <span className="flex items-center gap-1.5 text-sm text-gray-600" title="País del distribuidor">
+                    <GlobeAmericasIcon className="h-4 w-4 text-gray-400" aria-hidden />
+                    {country.name}
+                  </span>
+                )}
               </div>
             </div>
           </div>

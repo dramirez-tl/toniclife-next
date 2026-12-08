@@ -47,6 +47,7 @@ import {
 } from '@/hooks/useDistributor';
 import { useMyCourses } from '@/hooks/useCourses';
 import { useCurrentPeriod, useCommissionPeriods, periodsUpToCurrent } from '@/hooks/useCommissions';
+import { periodsSince } from '@/lib/distributor/periods-since';
 import { homeCommissionTile } from '@/lib/commissions/current-period-estimate';
 import { useStorefrontAccess } from '@/hooks/useStorefrontAccess';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
@@ -687,7 +688,8 @@ export default function DistribuidorDashboard() {
           <CalendarDaysIcon className="h-4 w-4 shrink-0 text-[#3E667D]" />
           <div className="w-[260px] max-w-full">
             <SearchableSelect
-              options={periodsUpToCurrent(sortedPeriods).map((period: any) => ({
+              // Solo desde el periodo en que la persona arrancó (perfil.periodsFrom).
+              options={periodsSince(periodsUpToCurrent(sortedPeriods), profile?.periodsFrom).map((period: any) => ({
                 value: period.id,
                 label: `${period.name}${period.isCurrent ? ` (${t('current')})` : ''}`,
               }))}

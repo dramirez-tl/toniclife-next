@@ -25,6 +25,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { useQueryFilters } from '@/hooks/useQueryFilters';
 import { useNetworkOverview } from '@/hooks/useNetwork';
 import { periodsUpToCurrent, useCommissionPeriods } from '@/hooks/useCommissions';
+import { periodsSince } from '@/lib/distributor/periods-since';
 import {
   TAB_PARAM,
   URL_PARAM,
@@ -85,6 +86,12 @@ export interface NetworkWorkspaceProps {
    * Solo la ficha del admin lo pide; el panel del distribuidor conserva su ancho centrado.
    */
   fullWidth?: boolean;
+  /**
+   * Día (YYYY-MM-DD) desde el que el selector lista periodos: en su panel el
+   * distribuidor solo ve desde el periodo en que arrancó (perfil.periodsFrom).
+   * Sin él (la ficha del admin) se listan todos hasta el actual.
+   */
+  periodsFrom?: string | null;
 }
 
 export function NetworkWorkspace({
@@ -97,6 +104,7 @@ export function NetworkWorkspace({
   withExport = false,
   footer,
   fullWidth = false,
+  periodsFrom,
 }: NetworkWorkspaceProps) {
   const t = useTranslations('distributor.network');
   const { searchParams, get, setParams } = useQueryFilters(QUERY_DEFAULTS);
@@ -115,8 +123,8 @@ export function NetworkWorkspace({
       if (ad && bd && ad !== bd) return bd.localeCompare(ad);
       return Number(b.periodNumber ?? b.period_number ?? 0) - Number(a.periodNumber ?? a.period_number ?? 0);
     });
-    return periodsUpToCurrent(sorted);
-  }, [periodsData]);
+    return periodsSince(periodsUpToCurrent(sorted), periodsFrom);
+  }, [periodsData, periodsFrom]);
   const currentPeriod = periods.find((p) => p.isCurrent) ?? null;
   const periodParam = get(URL_PARAM.period);
   const explicitPeriodId = isUuid(periodParam) ? periodParam : null;
