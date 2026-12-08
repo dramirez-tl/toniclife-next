@@ -62,6 +62,15 @@ export function useDistributorProfile(enabled = true) {
 }
 
 /**
+ * Día desde el que el distribuidor tiene periodos que ver (perfil.periodsFrom),
+ * para acotar los selectores de periodo del panel con `periodsSince`. undefined
+ * mientras carga o si el API no lo manda: el selector muestra todos.
+ */
+export function useMyPeriodsFrom(): string | null | undefined {
+  return useDistributorProfile().data?.periodsFrom;
+}
+
+/**
  * Hook para obtener los puntos del periodo actual.
  * `enabled` permite usarlo solo como respaldo del agregado /dashboard.
  */

@@ -20,6 +20,13 @@ export interface DistributorProfile {
   sponsorName?: string;
   sponsorCode?: string;
   joinDate: string;
+  /**
+   * Día (YYYY-MM-DD) desde el que tiene periodos que ver: su fecha de registro o,
+   * si tiene puntos o una comisión antes, el inicio de ese periodo. Los selectores
+   * de periodo del panel no listan los anteriores (lib/distributor/periods-since).
+   * Ausente en un API anterior al 8-dic-2026: se muestran todos.
+   */
+  periodsFrom?: string | null;
   personalLink: string;
   qrCodeUrl?: string;
 }

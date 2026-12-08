@@ -114,6 +114,7 @@ function RedContent() {
         onPreferred={openPreferred}
         onInvite={() => setIsInviteOpen(true)}
         withExport
+        periodsFrom={distributorProfile?.periodsFrom}
         footer={<PreferredCustomersSection onAdd={openPreferred} />}
       />
 

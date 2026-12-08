@@ -15,6 +15,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { useDistributorDashboard } from '@/hooks/useDistributor';
 import { useCurrentPeriod, useCommissionPeriods, periodsUpToCurrent } from '@/hooks/useCommissions';
+import { periodsSince } from '@/lib/distributor/periods-since';
 import { useStorefrontAccess } from '@/hooks/useStorefrontAccess';
 import { useAppSelector } from '@/store/hooks';
 import { selectUser } from '@/store/slices/authSlice';
@@ -107,6 +108,7 @@ export default function VentasPage() {
     : selectedPeriodId || undefined;
 
   const {
+    profile,
     salesSummary,
     points,
     isLoading,
@@ -219,7 +221,8 @@ export default function VentasPage() {
                 <CalendarDaysIcon className="h-4 w-4 shrink-0 text-white/80" />
                 <div className="w-full max-w-[260px]">
                   <SearchableSelect
-                    options={periodsUpToCurrent(sortedPeriods).map((p: any) => ({
+                    // Solo desde el periodo en que la persona arrancó (perfil.periodsFrom).
+                    options={periodsSince(periodsUpToCurrent(sortedPeriods), profile?.periodsFrom).map((p: any) => ({
                       value: p.id,
                       label: `${p.name}${p.isCurrent ? t('periodCurrent') : ''}`,
                     }))}
