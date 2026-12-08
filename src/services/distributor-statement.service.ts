@@ -8,6 +8,7 @@ import type {
   DistributorStatement,
   DistributorStatementQuery,
   FreeReceiptInput,
+  FreeReceiptIsrCalculation,
   FreeReceiptPreview,
   FreeReceiptStampResult,
   StatementFreeReceipt,
@@ -52,6 +53,17 @@ class DistributorStatementService {
   }
 
   // ── Etapa 3: recibo libre ─────────────────────────────────────────────────
+
+  /**
+   * De dónde sale el ISR de la tarifa de asimilados para un subtotal (solo lectura).
+   * Backend: GET /mlm/statements/free-receipts/isr-calculation?subtotal=
+   */
+  async freeReceiptIsrCalculation(subtotal: number): Promise<FreeReceiptIsrCalculation> {
+    const { data } = await api.get<FreeReceiptIsrCalculation>('/mlm/statements/free-receipts/isr-calculation', {
+      params: { subtotal },
+    });
+    return data;
+  }
 
   /** Vista previa (no escribe). Backend: POST /mlm/statements/:customerId/free-receipts/preview */
   async previewFreeReceipt(customerId: string, input: FreeReceiptInput): Promise<FreeReceiptPreview> {

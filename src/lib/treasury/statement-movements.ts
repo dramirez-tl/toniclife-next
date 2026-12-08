@@ -15,6 +15,7 @@ import type {
   CreateStatementEntryInput,
   DistributorStatement,
   FreeReceiptInput,
+  FreeReceiptIsrCalculation,
   FreeReceiptIsrMode,
   FreeReceiptPreview,
   FreeReceiptStampResult,
@@ -940,4 +941,99 @@ export function ledgerTotalsNote(statement: Pick<DistributorStatement, 'manualEn
   if (entries > 0) parts.push(entries === 1 ? '1 movimiento manual' : `${entries} movimientos manuales`);
   if (receipts > 0) parts.push(receipts === 1 ? '1 recibo libre' : `${receipts} recibos libres`);
   return `Estos totales ya incluyen ${parts.join(' y ')} (${entries + receipts === 1 ? 'está' : 'están'} más abajo).`;
+}
+
+// =====================================================
+// Etapa 3 — recibo libre: cómo salió el ISR y el total
+// =====================================================
+// El ISR lo calcula el SERVIDOR; aquí solo se arma el texto con sus sumandos y la resta del total.
+
+const percentText = (rate: number): string =>
+  `${new Intl.NumberFormat('es-MX', { maximumFractionDigits: 4 }).format(round2(num(rate) * 10000) / 100)} %`;
+
+/** El renglón de la tarifa en palabras: «de $7,168.52 a $12,598.02» o «de $425,642.00 en adelante». */
+export function isrBracketRangeText(
+  bracket: NonNullable<FreeReceiptIsrCalculation['bracket']>,
+  format: (amount: number) => string,
+): string {
+  return bracket.upperLimit === null
+    ? `de ${format(bracket.lowerLimit)} en adelante`
+    : `de ${format(bracket.lowerLimit)} a ${format(bracket.upperLimit)}`;
+}
+
+/**
+ * Cómo salió el ISR de la tarifa, en frases: en qué renglón cae el subtotal y sus sumandos
+ * (cuota fija + tasa × excedente). Sin cálculo del servidor no hay nada que explicar.
+ */
+export function isrCalculationLines(
+  calculation: FreeReceiptIsrCalculation | null | undefined,
+  format: (amount: number) => string,
+): string[] {
+  if (!calculation) return [];
+  const { bracket } = calculation;
+  if (!bracket) return ['Con este subtotal la tarifa mensual de asimilados no causa ISR.'];
+  const range = isrBracketRangeText(bracket, format);
+  const where =
+    calculation.rule === 'above_top'
+      ? `El subtotal rebasa el último renglón de la tarifa mensual de asimilados; se aplica ese renglón (${range}).`
+      : calculation.rule === 'floor'
+        ? `La tarifa mensual de asimilados no tiene un renglón para este importe; se aplica el inmediato inferior (${range}).`
+        : `El subtotal de ${format(calculation.subtotal)} cae en el renglón ${range} de la tarifa mensual de asimilados.`;
+  const rate = percentText(bracket.marginalRate);
+  const formula =
+    bracket.fixedQuota > 0
+      ? `ISR = cuota fija ${format(bracket.fixedQuota)} + ${rate} del excedente de ${format(calculation.excess)} (${format(calculation.marginalTax)}) = ${format(calculation.isr)}.`
+      : `ISR = ${rate} del excedente de ${format(calculation.excess)} = ${format(calculation.isr)} (este renglón no tiene cuota fija).`;
+  return [where, formula];
+}
+
+export interface ReceiptMath {
+  subtotal: number;
+  /** El ISR con el que quedaría el recibo. */
+  isr: number;
+  /** subtotal − isr */
+  total: number;
+  isrSource: FreeReceiptIsrMode;
+  /** ISR de la tarifa para ESE subtotal; null si el servidor aún no lo contesta. */
+  calculatedIsr: number | null;
+  /** Solo con ISR capturado: capturado − el de la tarifa (positivo = se retuvo de más). */
+  difference: number | null;
+}
+
+/**
+ * Los tres números del recibo que se está capturando. null mientras falte el subtotal o el ISR
+ * (capturado sin escribir, o calculado que el servidor todavía no contesta). El cálculo del servidor
+ * solo se toma si es del MISMO subtotal: mientras se teclea no se muestra el ISR de otro importe.
+ */
+export function receiptMath(input: {
+  subtotal: number | null;
+  isrMode: FreeReceiptIsrMode;
+  capturedIsr: number | null;
+  calculation: FreeReceiptIsrCalculation | null | undefined;
+}): ReceiptMath | null {
+  const { subtotal, isrMode, capturedIsr, calculation } = input;
+  if (subtotal === null || !(subtotal > 0)) return null;
+  const calculatedIsr = calculation && Math.abs(num(calculation.subtotal) - subtotal) < 0.005 ? round2(num(calculation.isr)) : null;
+  const isr = isrMode === 'captured' ? capturedIsr : calculatedIsr;
+  if (isr === null) return null;
+  return {
+    subtotal: round2(subtotal),
+    isr: round2(isr),
+    total: round2(subtotal - isr),
+    isrSource: isrMode === 'captured' ? 'captured' : 'calculated',
+    calculatedIsr,
+    difference: isrMode === 'captured' && calculatedIsr !== null ? round2(isr - calculatedIsr) : null,
+  };
+}
+
+/** La resta del total, en una línea: «Total = subtotal $10,000.00 − ISR $729.02 = $9,270.98.» */
+export function receiptTotalLine(math: Pick<ReceiptMath, 'subtotal' | 'isr' | 'total'>, format: (amount: number) => string): string {
+  return `Total = subtotal ${format(math.subtotal)} − ISR ${format(math.isr)} = ${format(math.total)}.`;
+}
+
+/** Con ISR capturado: cómo queda frente al de la tarifa. null si no aplica o aún no se conoce el de la tarifa. */
+export function capturedIsrComparison(math: Pick<ReceiptMath, 'isrSource' | 'calculatedIsr' | 'difference'>, format: (amount: number) => string): string | null {
+  if (math.isrSource !== 'captured' || math.calculatedIsr === null || math.difference === null) return null;
+  if (Math.abs(math.difference) < 0.01) return `Es igual al que calcula el sistema (${format(math.calculatedIsr)}).`;
+  return `El sistema calcularía ${format(math.calculatedIsr)}: capturaste ${format(Math.abs(math.difference))} ${math.difference > 0 ? 'más' : 'menos'}.`;
 }
