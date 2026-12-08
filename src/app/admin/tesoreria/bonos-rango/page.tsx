@@ -226,8 +226,12 @@ function BonosRangoContent() {
                       return (
                         <TableRow key={r.customerId}>
                           <TableCell>
+                            {/* La ficha abre en pestaña nueva: el listado se queda como está. */}
                             <Link
                               href={`/admin/distribuidores/${r.customerId}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="Ver la ficha del distribuidor (pestaña nueva)"
                               className="font-mono text-sm text-primary hover:underline"
                             >
                               {r.customerNumber ?? '—'}

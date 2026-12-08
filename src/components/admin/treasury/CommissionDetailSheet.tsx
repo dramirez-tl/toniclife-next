@@ -164,7 +164,14 @@ function DetailBody({
           <div className="min-w-0">
             <p className="text-base font-semibold text-foreground">
               {customer?.id ? (
-                <Link href={`/admin/distribuidores/${customer.id}`} className="hover:text-primary hover:underline">
+                // La ficha abre en pestaña nueva: el listado (filtros, página, este panel) se queda como está.
+                <Link
+                  href={`/admin/distribuidores/${customer.id}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="Ver la ficha del distribuidor (pestaña nueva)"
+                  className="hover:text-primary hover:underline"
+                >
                   {customer.name}
                 </Link>
               ) : (

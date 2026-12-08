@@ -416,7 +416,14 @@ export function CommissionReceiptsPanel({
       header: 'Distribuidor',
       render: (r) => (
         <div className="min-w-[200px]">
-          <Link href={`/admin/distribuidores/${r.customerId}`} className="text-sm font-semibold text-foreground hover:text-primary hover:underline">
+          {/* La ficha abre en pestaña nueva: el listado se queda como está. */}
+          <Link
+            href={`/admin/distribuidores/${r.customerId}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Ver la ficha del distribuidor (pestaña nueva)"
+            className="text-sm font-semibold text-foreground hover:text-primary hover:underline"
+          >
             {r.customerName || '—'}
           </Link>
           <p className="text-xs text-muted-foreground">{r.customerNumber ? `#${r.customerNumber}` : ''}</p>

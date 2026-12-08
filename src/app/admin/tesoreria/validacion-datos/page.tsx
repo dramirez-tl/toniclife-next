@@ -248,8 +248,12 @@ function ValidacionDatosContent() {
       sortable: true,
       render: (r) => (
         <div className="min-w-[180px]">
+          {/* La ficha abre en pestaña nueva: el listado (filtros, página) se queda como está. */}
           <Link
             href={`/admin/distribuidores/${r.customerId}?tab=datos-pago`}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Ver la ficha del distribuidor (pestaña nueva)"
             className="font-medium text-foreground hover:underline"
           >
             {r.name}
@@ -358,7 +362,14 @@ function ValidacionDatosContent() {
           permissions={TREASURY_VALIDATE_PERMISSIONS}
           fallback={
             <Button variant="outline" size="sm" asChild>
-              <Link href={`/admin/distribuidores/${r.customerId}`}>Ver ficha</Link>
+              <Link
+                href={`/admin/distribuidores/${r.customerId}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Ver la ficha del distribuidor (pestaña nueva)"
+              >
+                Ver ficha
+              </Link>
             </Button>
           }
         >

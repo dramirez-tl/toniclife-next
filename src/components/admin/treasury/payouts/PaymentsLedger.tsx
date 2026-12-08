@@ -131,7 +131,14 @@ export function PaymentsLedger({ periodId, get, getNumber, setParams, batchOptio
       render: (r) => (
         <div className="min-w-[10rem]">
           {r.customer?.id ? (
-            <Link href={`/admin/distribuidores/${r.customer.id}`} className="font-medium text-primary hover:underline">
+            // La ficha abre en pestaña nueva: el listado se queda como está.
+            <Link
+              href={`/admin/distribuidores/${r.customer.id}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Ver la ficha del distribuidor (pestaña nueva)"
+              className="font-medium text-primary hover:underline"
+            >
               {r.customer.name}
             </Link>
           ) : (
