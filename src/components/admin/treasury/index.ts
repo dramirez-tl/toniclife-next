@@ -10,7 +10,8 @@ export {
 export { StageBadge } from './StageBadge';
 export { ReadinessChip } from './ReadinessChip';
 export { CommissionKpis, StageFunnel } from './CommissionKpis';
-export { RegimeBreakdown } from './RegimeBreakdown';
+export { RegimeBreakdown, RegimeNoTaxAlert } from './RegimeBreakdown';
+export { CommissionTotalsPanel } from './CommissionTotalsPanel';
 export { TreasuryReadinessHeader, periodBlockers } from './TreasuryReadinessHeader';
 export { CommissionDetailSheet } from './CommissionDetailSheet';
 export { CancelCommissionDialog } from './CancelCommissionDialog';

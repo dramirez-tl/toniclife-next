@@ -215,10 +215,13 @@ export function StageFunnel({
   summary,
   onStageClick,
   activeStage,
+  compact = false,
 }: {
   summary: CommissionSummary;
   onStageClick?: (stage: CommissionStage) => void;
   activeStage?: CommissionStage | null;
+  /** Una sola línea de etiquetas (filtro rápido sobre el listado), sin tarjeta propia. */
+  compact?: boolean;
 }) {
   const byStage = summary.byStage;
   if (!byStage) return null;
@@ -233,6 +236,57 @@ export function StageFunnel({
     cancelled: byStage.cancelled ?? 0,
   };
   const stages: CommissionStage[] = counts.estimated > 0 ? ['estimated', ...STAGE_FUNNEL] : [...STAGE_FUNNEL];
+
+  if (compact) {
+    return (
+      <ol className="flex flex-wrap items-center gap-1.5" aria-label="Comisiones por etapa">
+        {stages.map((stage, idx) => {
+          const active = activeStage === stage;
+          const pill = `inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors ${
+            active ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background text-muted-foreground'
+          }`;
+          const content = (
+            <>
+              {STAGE_LABELS[stage]}
+              <span className={`font-semibold tabular-nums ${active ? '' : 'text-foreground'}`}>
+                {formatInt(counts[stage])}
+              </span>
+            </>
+          );
+          return (
+            <li key={stage} className="flex items-center gap-1.5">
+              {onStageClick ? (
+                <button
+                  type="button"
+                  onClick={() => onStageClick(stage)}
+                  aria-pressed={active}
+                  title={active ? 'Quitar el filtro de etapa' : `Filtrar el listado por «${STAGE_LABELS[stage]}»`}
+                  className={`${pill} ${active ? 'hover:bg-primary/90' : 'hover:bg-muted hover:text-foreground'} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
+                >
+                  {content}
+                </button>
+              ) : (
+                <span className={pill}>{content}</span>
+              )}
+              {idx < stages.length - 1 && (
+                <span className="text-xs text-muted-foreground/60" aria-hidden>
+                  →
+                </span>
+              )}
+            </li>
+          );
+        })}
+        {counts.cancelled > 0 && (
+          <li>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-destructive/40 px-2.5 py-1 text-xs text-muted-foreground">
+              {STAGE_LABELS.cancelled}
+              <span className="font-semibold tabular-nums text-destructive">{formatInt(counts.cancelled)}</span>
+            </span>
+          </li>
+        )}
+      </ol>
+    );
+  }
 
   return (
     <Card>

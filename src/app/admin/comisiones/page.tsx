@@ -74,12 +74,12 @@ import {
   ApproveSelectionDialog,
   CancelCommissionDialog,
   CommissionDetailSheet,
-  CommissionKpis,
+  CommissionTotalsPanel,
   MarkPaidDialog,
   PeriodSelector,
   ReadinessChip,
-  RegimeBreakdown,
   StageBadge,
+  StageFunnel,
   TreasuryHeader,
   TreasuryTabs,
   useTreasuryPeriod,
@@ -781,25 +781,21 @@ function ComisionesContent() {
         </div>
       )}
 
-      {/* KPIs por moneda + embudo (solo con periodo) */}
+      {/* Totales del periodo en una franja (solo con periodo): lo que se dispersa por moneda; el
+          desglose por moneda y por régimen se abre con «Ver desglose». Lo principal aquí es el listado. */}
       {!isAllPeriods ? (
-        <CommissionKpis
+        <CommissionTotalsPanel
           summary={summary}
           isLoading={summaryQuery.isLoading}
           error={summaryQuery.error}
           onRetry={() => void summaryQuery.refetch()}
-          activeStage={stage ?? null}
-          onStageClick={(s) => setParams({ stage: stage === s ? null : s, page: null })}
+          periodId={effectivePeriodId}
         />
       ) : (
-        <Card className="mb-6">
-          <CardContent className="p-4 text-sm text-muted-foreground">
-            Con &ldquo;Todos los periodos&rdquo; no hay resumen: los totales solo tienen sentido por periodo y moneda.
-          </CardContent>
-        </Card>
+        <p className="mb-4 rounded-xl border border-border bg-card px-4 py-3 text-sm text-muted-foreground shadow-sm">
+          Con &ldquo;Todos los periodos&rdquo; no hay resumen: los totales solo tienen sentido por periodo y moneda.
+        </p>
       )}
-
-      {!isAllPeriods && summary && <RegimeBreakdown summary={summary} periodId={effectivePeriodId} />}
 
       {/* Dispersión | Pagos y recibos de nómina */}
       {receiptsEnabled && (
@@ -834,10 +830,33 @@ function ComisionesContent() {
         />
       ) : (
       <>
-      {/* Filtros (URL) */}
-      <Card className="mb-6 border-border shadow-sm">
-        <CardContent className="p-4">
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+      {/* Listado: lo principal de la pantalla. En la misma tarjeta van las etapas (filtro rápido),
+          los filtros (URL), la botonera y la tabla. */}
+      <Card className="gap-0 border-border py-0 shadow-sm">
+        <CardContent className="p-4 sm:p-5">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-lg font-semibold text-foreground">Listado de comisiones</h2>
+            <p className="text-sm text-muted-foreground">
+              {list.isError
+                ? treasuryErrorMessage(list.error, 'No se pudo cargar el listado')
+                : `${formatInt(meta.total)} resultados${list.isFetching && !list.isLoading ? ' · actualizando…' : ''}`}
+            </p>
+          </div>
+
+          {/* Etapas del periodo con su conteo: un clic filtra el listado (otro clic quita el filtro). */}
+          {!isAllPeriods && summary && (
+            <div className="mb-4">
+              <StageFunnel
+                compact
+                summary={summary}
+                activeStage={stage ?? null}
+                onStageClick={(s) => setParams({ stage: stage === s ? null : s, page: null })}
+              />
+            </div>
+          )}
+
+          {/* Filtros (URL) */}
+          <div className="mb-4 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-8">
             <div className="space-y-1.5 md:col-span-2">
               <Label htmlFor="commissions-search">Buscar</Label>
               <div className="relative">
@@ -920,13 +939,10 @@ function ComisionesContent() {
               />
             </div>
           </div>
-        </CardContent>
-      </Card>
 
       {/* Botonera gateada (periodo cerrado y pagable) */}
       {showSelection && (
-        <Card className="mb-4 border-border shadow-sm">
-          <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/40 p-3">
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <span className="text-muted-foreground">
                 {selectedRows.length > 0
@@ -978,21 +994,10 @@ function ComisionesContent() {
                 </Button>
               </PermissionGuard>
             </div>
-          </CardContent>
-        </Card>
+          </div>
       )}
 
-      {/* Tabla */}
-      <Card className="border-border shadow-sm">
-        <CardContent className="p-6">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-base font-semibold text-foreground">Listado de comisiones</h2>
-            <p className="text-sm text-muted-foreground">
-              {list.isError
-                ? treasuryErrorMessage(list.error, 'No se pudo cargar el listado')
-                : `${formatInt(meta.total)} resultados${list.isFetching && !list.isLoading ? ' · actualizando…' : ''}`}
-            </p>
-          </div>
+          {/* Tabla */}
           {list.isError && (
             <div className="mb-4">
               <Button variant="outline" size="sm" onClick={() => void list.refetch()}>
