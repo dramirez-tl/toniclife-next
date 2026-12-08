@@ -290,6 +290,31 @@ export interface FreeReceiptPreviewCover {
   amount: number;
 }
 
+/**
+ * De dónde sale el ISR de la tarifa mensual de asimilados para un subtotal (lo calcula el servidor).
+ * `rule`: `bracket` = el subtotal cae en el renglón · `above_top` = rebasa el último renglón y se usa ese ·
+ * `floor` = hueco en la tarifa, se usa el inmediato inferior · `below_first` / `none` = sin ISR.
+ */
+export interface FreeReceiptIsrCalculation {
+  subtotal: number;
+  isr: number;
+  /** subtotal − isr */
+  total: number;
+  rule: 'bracket' | 'above_top' | 'floor' | 'below_first' | 'none';
+  /** Renglón aplicado; null si no hay ISR. `upperLimit` null = «en adelante». */
+  bracket: {
+    lowerLimit: number;
+    upperLimit: number | null;
+    fixedQuota: number;
+    /** Tasa sobre el excedente como fracción (0.1088 = 10.88 %). */
+    marginalRate: number;
+  } | null;
+  /** subtotal − límite inferior */
+  excess: number;
+  /** Lo que aporta el excedente: isr − cuota fija */
+  marginalTax: number;
+}
+
 /** Vista previa del recibo libre: lo calcula el servidor, no escribe nada. */
 export interface FreeReceiptPreview {
   /** El timbrado libre está encendido. */
@@ -306,6 +331,8 @@ export interface FreeReceiptPreview {
   subtotal: number;
   isrMode: FreeReceiptIsrMode;
   calculatedIsr: number;
+  /** Cómo salió `calculatedIsr` (un servidor anterior no lo manda). */
+  isrCalculation?: FreeReceiptIsrCalculation | null;
   isr: number;
   /** isr − calculatedIsr */
   isrDifference: number;

@@ -59,6 +59,21 @@ export function useRevertStatementEntry(customerId: string) {
 
 // ── Etapa 3: recibo libre ───────────────────────────────────────────────────
 
+/**
+ * Cómo sale el ISR de la tarifa para un subtotal: se muestra mientras se captura el recibo libre.
+ * La tarifa no cambia entre capturas, así que cada importe se guarda un buen rato.
+ */
+export function useFreeReceiptIsrCalculation(subtotal: number | null) {
+  return useQuery({
+    queryKey: [...distributorStatementKeys.all, 'isr-calculation', subtotal] as const,
+    queryFn: () => distributorStatementService.freeReceiptIsrCalculation(subtotal!),
+    enabled: subtotal !== null && subtotal > 0,
+    staleTime: 10 * 60 * 1000,
+    gcTime: 15 * 60 * 1000,
+    retry: false,
+  });
+}
+
 /** Vista previa: no escribe, así que no refresca nada. */
 export function usePreviewFreeReceipt(customerId: string) {
   return useMutation({

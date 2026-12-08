@@ -4,12 +4,15 @@
 // por el importe que realmente depositó, en dos pasos dentro del mismo diálogo:
 //   1. Captura: qué cubre (nada, comisiones y bonos pendientes, o adeudos manuales), concepto, texto
 //      de la percepción, fechas, depósito, subtotal e ISR («lo calcula el sistema» o «lo capturo yo»).
+//      Ahí mismo se ve el «Cálculo del recibo»: el ISR, el total y, en texto, cómo salieron (renglón
+//      de la tarifa, cuota fija, excedente y tasa), pedido al servidor conforme cambia el subtotal.
 //   2. Vista previa del servidor (no escribe): ISR de la tarifa, ISR del recibo, diferencia, neto,
 //      datos del recibo de nómina, qué quedará marcado como pagado, errores y avisos. Desde ahí se
 //      registra. TIMBRAR es otro paso, explícito, en la lista de recibos libres.
 //
-// El navegador no calcula dinero: solo suma los subtotales de lo elegido para pre-llenar el
-// formulario. Si cambia cualquier dato, la vista previa deja de valer y hay que pedirla otra vez.
+// El navegador no calcula el ISR (lo da el servidor): solo suma los subtotales de lo elegido para
+// pre-llenar el formulario y resta el ISR para enseñar el total. Si cambia cualquier dato, la vista
+// previa deja de valer y hay que pedirla otra vez.
 
 import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
@@ -22,7 +25,8 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { usePeriodsForSelector } from '@/hooks/useDistributorPeriodStats';
-import { useCreateFreeReceipt, usePreviewFreeReceipt } from '@/hooks/useDistributorStatement';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { useCreateFreeReceipt, useFreeReceiptIsrCalculation, usePreviewFreeReceipt } from '@/hooks/useDistributorStatement';
 import { kitBonusGroupTitle } from '@/lib/treasury/distributor-statement';
 import {
   CONCEPT_ORDER,
@@ -32,19 +36,25 @@ import {
   NO_MANUAL_FIELDS,
   STATEMENT_NOTES_MAX,
   STATEMENT_REFERENCE_MAX,
+  capturedIsrComparison,
   conceptLabel,
   coverableCommissions,
   coverableDebts,
   coverableKitGroups,
+  draftSubtotal,
   freeReceiptDraftErrors,
   freeReceiptDraftKey,
   freeReceiptInputFromDraft,
   hasDraftErrors,
+  isrCalculationLines,
   isrModeView,
+  parseMoneyInputAllowZero,
   periodOptions,
   previewBlockReason,
   previewPayrollNote,
   proposeFreeReceiptDraft,
+  receiptMath,
+  receiptTotalLine,
   selectionDebtTotal,
   selectionSubtotal,
   type CoverMode,
@@ -125,6 +135,28 @@ export function FreeReceiptDialog({ customerId, statement, abilities, onDone }: 
   const coveredSubtotal = selectionSubtotal(statement, selection);
   const debtTotal = selectionDebtTotal(statement, selection);
   const blockReason = previewBlockReason(current, abilities);
+
+  // Cálculo del recibo, a la vista mientras se captura: el ISR de la tarifa lo da el servidor para el
+  // subtotal del momento (con una pausa corta, para no pedirlo en cada tecla).
+  const money = (amount: number) => formatMoney(amount, MXN);
+  const subtotalNow = draftSubtotal(draft, statement, selection);
+  const isrQuery = useFreeReceiptIsrCalculation(useDebouncedValue(subtotalNow, 350));
+  const math = receiptMath({
+    subtotal: subtotalNow,
+    isrMode: draft.isrMode,
+    capturedIsr: draft.isrMode === 'captured' ? parseMoneyInputAllowZero(draft.isr) : null,
+    calculation: isrQuery.data,
+  });
+  const isrLines = math && math.calculatedIsr !== null ? isrCalculationLines(isrQuery.data, money) : [];
+  const isrComparison = math ? capturedIsrComparison(math, money) : null;
+  const mathPending =
+    subtotalNow === null
+      ? 'Captura el subtotal (o elige qué cubre) para ver el ISR y el total.'
+      : draft.isrMode === 'captured'
+        ? 'Captura el ISR retenido para ver el total.'
+        : isrQuery.isError
+          ? 'No se pudo calcular el ISR aquí; lo verás en la vista previa.'
+          : 'Calculando el ISR…';
 
   const change = (patch: (prev: FormState) => Partial<FormState>) => {
     setForm((prev) => ({ ...prev, ...patch(prev) }));
@@ -213,6 +245,16 @@ export function FreeReceiptDialog({ customerId, statement, abilities, onDone }: 
             />
             <Fact label={`Neto depositado el ${formatDateOnly(current.paidAt)}`} value={formatMoney(current.total, MXN)} strong />
           </dl>
+          {current.isrCalculation ? (
+            <div className="mt-2 space-y-1 border-t border-border pt-2 text-xs text-muted-foreground" data-testid="free-receipt-preview-math">
+              <p className="font-medium text-foreground">Cómo se calculó</p>
+              {current.isrMode === 'captured' ? <p>ISR del recibo: {money(current.isr)}, capturado por Tesorería. Con la tarifa el sistema calcularía:</p> : null}
+              {isrCalculationLines(current.isrCalculation, money).map((line) => (
+                <p key={line}>{line}</p>
+              ))}
+              <p>{receiptTotalLine(current, money)}</p>
+            </div>
+          ) : null}
           {current.reference ? <p className="mt-2 text-xs text-muted-foreground">Referencia: {current.reference}</p> : null}
           <p className="mt-1 text-xs text-muted-foreground">Motivo: {current.notes}</p>
         </div>
@@ -600,10 +642,49 @@ export function FreeReceiptDialog({ customerId, statement, abilities, onDone }: 
               className="font-mono"
             />
           ) : (
-            <p className="text-xs text-muted-foreground">Con la tarifa de asimilados sobre el subtotal; lo verás en la vista previa.</p>
+            <p className="text-xs text-muted-foreground">Con la tarifa mensual de asimilados sobre el subtotal; el cálculo aparece abajo.</p>
           )}
           {touched && errors.isr ? <p className="text-xs text-destructive">{errors.isr}</p> : null}
         </fieldset>
+        <div className="rounded-md border border-border bg-muted/30 p-3 sm:col-span-2" data-testid="free-receipt-math" aria-live="polite">
+          <p className="text-sm font-medium text-foreground">Cálculo del recibo</p>
+          {math ? (
+            <>
+              {/* Los tres números en un renglón (en celular, uno debajo del otro) para no alargar el formulario. */}
+              <dl className="mt-2 grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-3">
+                <div>
+                  <dt className="text-xs text-muted-foreground">Subtotal (antes de ISR)</dt>
+                  <dd className="font-medium tabular-nums text-foreground">{money(math.subtotal)}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">
+                    {math.isrSource === 'captured' ? 'ISR (el que capturaste)' : 'ISR (lo calcula el sistema)'}
+                  </dt>
+                  <dd className="font-medium tabular-nums text-foreground">− {money(math.isr)}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">Total a depositar (neto)</dt>
+                  <dd className="text-base font-bold tabular-nums text-primary">{money(math.total)}</dd>
+                </div>
+              </dl>
+              <div className="mt-2 space-y-1 border-t border-border pt-2 text-xs text-muted-foreground">
+                <p className="font-medium text-foreground">Cómo se calculó</p>
+                {math.isrSource === 'captured' ? (
+                  <p>
+                    ISR del recibo: {money(math.isr)}, capturado por Tesorería.{isrComparison ? ` ${isrComparison}` : ''}
+                    {isrLines.length > 0 ? ' Con la tarifa:' : ''}
+                  </p>
+                ) : null}
+                {isrLines.map((line) => (
+                  <p key={line}>{line}</p>
+                ))}
+                <p>{receiptTotalLine(math, money)}</p>
+              </div>
+            </>
+          ) : (
+            <p className="mt-1 text-xs text-muted-foreground">{mathPending}</p>
+          )}
+        </div>
         <div className="space-y-1.5 sm:col-span-2">
           <Label htmlFor="free-receipt-notes">Motivo</Label>
           <Textarea
