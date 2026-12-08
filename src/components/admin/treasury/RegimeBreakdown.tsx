@@ -15,9 +15,43 @@ import { formatInt, formatMoney, formatRate, toNumber } from './treasury-format'
 interface RegimeBreakdownProps {
   summary: CommissionSummary;
   periodId?: string;
+  /**
+   * Dentro de otro panel (la franja de totales de Comisiones): sin tarjeta propia y
+   * sin el aviso de «todo salió sin impuesto», que muestra quien lo aloja para que
+   * no quede escondido cuando el desglose está cerrado.
+   */
+  embedded?: boolean;
 }
 
-export function RegimeBreakdown({ summary, periodId }: RegimeBreakdownProps) {
+/** Aviso de que todo el periodo salió SIN_IMPUESTO (falta asignar el régimen fiscal de comisión). */
+export function RegimeNoTaxAlert({ periodId, className = '' }: { periodId?: string; className?: string }) {
+  return (
+    <div
+      role="alert"
+      className={`flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 ${className}`}
+    >
+      <ExclamationTriangleIcon className="mt-0.5 h-5 w-5 shrink-0" aria-hidden />
+      <p>
+        Todo el periodo salió <strong>SIN_IMPUESTO</strong>: falta asignar el régimen fiscal
+        de comisión a los distribuidores MX. Retención $0 no es una retención válida; se
+        asigna en{' '}
+        <Link
+          href={
+            periodId
+              ? `/admin/tesoreria/validacion-datos?earnersOfPeriodId=${encodeURIComponent(periodId)}`
+              : '/admin/tesoreria/validacion-datos'
+          }
+          className="font-medium underline"
+        >
+          Validación de datos
+        </Link>
+        .
+      </p>
+    </div>
+  );
+}
+
+export function RegimeBreakdown({ summary, periodId, embedded = false }: RegimeBreakdownProps) {
   const rows = summary.byRegime ?? [];
   const groups = new Map<string, SummaryByRegime[]>();
   for (const r of rows) {
@@ -28,40 +62,18 @@ export function RegimeBreakdown({ summary, periodId }: RegimeBreakdownProps) {
     a === 'MXN' ? -1 : b === 'MXN' ? 1 : a.localeCompare(b),
   );
 
-  return (
-    <Card className="mb-6">
-      <CardContent className="p-6">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-bold text-foreground">Desglose fiscal por régimen</h2>
+  const body = (
+    <>
+        <div className={`flex flex-wrap items-center justify-between gap-2 ${embedded ? 'mb-2' : 'mb-4'}`}>
+          <h2 className={embedded ? 'text-sm font-semibold text-foreground' : 'text-lg font-bold text-foreground'}>
+            Desglose fiscal por régimen
+          </h2>
           <p className="text-xs text-muted-foreground">
             Importes congelados por el motor (ISR, IVA, ret. IVA, RESICO); tasas reales de cada régimen.
           </p>
         </div>
 
-        {summary.allNoTax && (
-          <div
-            role="alert"
-            className="mb-4 flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
-          >
-            <ExclamationTriangleIcon className="mt-0.5 h-5 w-5 shrink-0" aria-hidden />
-            <p>
-              Todo el periodo salió <strong>SIN_IMPUESTO</strong>: falta asignar el régimen fiscal
-              de comisión a los distribuidores MX. Retención $0 no es una retención válida; se
-              asigna en{' '}
-              <Link
-                href={
-                  periodId
-                    ? `/admin/tesoreria/validacion-datos?earnersOfPeriodId=${encodeURIComponent(periodId)}`
-                    : '/admin/tesoreria/validacion-datos'
-                }
-                className="font-medium underline"
-              >
-                Validación de datos
-              </Link>
-              .
-            </p>
-          </div>
-        )}
+        {summary.allNoTax && !embedded && <RegimeNoTaxAlert periodId={periodId} className="mb-4" />}
 
         {rows.length === 0 ? (
           <p className="text-sm text-muted-foreground">Sin desglose por régimen para este periodo.</p>
@@ -130,7 +142,13 @@ export function RegimeBreakdown({ summary, periodId }: RegimeBreakdownProps) {
             ))}
           </div>
         )}
-      </CardContent>
+    </>
+  );
+
+  if (embedded) return <section aria-label="Desglose fiscal por régimen">{body}</section>;
+  return (
+    <Card className="mb-6">
+      <CardContent className="p-6">{body}</CardContent>
     </Card>
   );
 }

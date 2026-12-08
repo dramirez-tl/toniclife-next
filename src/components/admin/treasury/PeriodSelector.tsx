@@ -101,15 +101,16 @@ export function PeriodSelector({
   const range = formatPeriodRange(selectedPeriod);
 
   if (isLoading && visiblePeriods.length === 0) {
-    return <Skeleton className="mb-6 h-20 w-full" />;
+    return <Skeleton className="mb-4 h-16 w-full" />;
   }
 
   return (
-    <Card className="mb-6 border-border shadow-sm">
-      <CardContent className="p-4 sm:p-5">
+    // Barra delgada: el Card base trae 24 px arriba y abajo además del relleno del contenido.
+    <Card className="mb-4 gap-0 border-border py-0 shadow-sm">
+      <CardContent className="px-4 py-3">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full bg-primary/10">
+            <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-primary/10">
               <CalendarDaysIcon className="h-5 w-5 text-primary" aria-hidden />
             </div>
             <div className="min-w-0">
@@ -117,7 +118,7 @@ export function PeriodSelector({
                 {caption}
               </p>
               <div className="flex flex-wrap items-center gap-2">
-                <p className="text-lg font-bold leading-tight text-foreground">
+                <p className="text-base font-bold leading-tight text-foreground">
                   {isAllPeriods ? 'Todos los periodos' : (selectedPeriod?.name ?? '—')}
                 </p>
                 {!isAllPeriods && range && (
@@ -140,7 +141,7 @@ export function PeriodSelector({
             <Button
               variant="outline"
               size="sm"
-              className="h-10 px-2.5"
+              className="h-9 px-2.5"
               disabled={!olderPeriod}
               onClick={() => olderPeriod && onChange(olderPeriod.id)}
               title="Periodo anterior"
@@ -164,7 +165,7 @@ export function PeriodSelector({
             <Button
               variant="outline"
               size="sm"
-              className="h-10 px-2.5"
+              className="h-9 px-2.5"
               disabled={!newerPeriod}
               onClick={() => newerPeriod && onChange(newerPeriod.id)}
               title="Periodo siguiente"
@@ -174,7 +175,7 @@ export function PeriodSelector({
             </Button>
 
             {currentPeriodId && (isAllPeriods || effectivePeriodId !== currentPeriodId) && (
-              <Button variant="ghost" size="sm" className="h-10 text-primary" onClick={() => onChange(null)}>
+              <Button variant="ghost" size="sm" className="h-9 text-primary" onClick={() => onChange(null)}>
                 Ir al actual
               </Button>
             )}
