@@ -31,13 +31,15 @@ import {
   useDiscardGlobalInvoice,
   useGlobalDays,
   useGlobalPreview,
+  useGlobalWaivers,
   useInvoices,
   useReadinessBranches,
   useReissueGlobalInvoice,
 } from '@/hooks/useBilling';
 import { useQueryFilters } from '@/hooks/useQueryFilters';
 import { billingErrorMessage, isBillingFlowDisabled } from '@/lib/billing-error';
-import { DEFAULT_TIMEZONE } from '@/lib/timezone-utils';
+import { DEFAULT_TIMEZONE, formatDateTimeLocal } from '@/lib/timezone-utils';
+import { waiverForDay } from '@/lib/billing/global-waivers';
 import {
   formatCurrency,
   getPaymentFormName,
@@ -49,6 +51,7 @@ import {
 import { useCanManageBilling } from '@/components/admin/billing/readiness/useCanManageBilling';
 import { InvoiceStatusBadge } from '@/components/admin/billing/invoices/InvoiceBadges';
 import { GlobalPaymentGroups } from '@/components/admin/billing/invoices/GlobalPaymentGroups';
+import { GlobalWaiversCard } from '@/components/admin/billing/invoices/GlobalWaiversCard';
 import { V2FlowsBanner } from '@/components/admin/billing/invoices/BillingStatusCards';
 import {
   CONCEPT_MODE_OPTIONS,
@@ -155,6 +158,11 @@ function GlobalInvoiceContent() {
   const [discardTarget, setDiscardTarget] = useState<{ invoiceId: string; localDate: string } | null>(null);
 
   const selectedDay = (days.data ?? []).find((d) => d.localDate === date);
+
+  // Motivos que la caja escribió al no facturar un día (candado de las 11:00,
+  // POS 2.6.0). Solo lectura; sin sucursal elegida se ven los de todas.
+  const waivers = useGlobalWaivers({ from: stripFrom, to: today, branchId: branchId || undefined });
+  const selectedWaiver = waiverForDay(waivers.data, branchId, date);
 
   const confirmDiscard = async () => {
     if (!discardTarget) return;
@@ -341,6 +349,21 @@ function GlobalInvoiceContent() {
                     </div>
                   </div>
                 )}
+                {selectedWaiver && (
+                  <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" role="status">
+                    <span className="font-semibold">
+                      La sucursal escribió que no iba a facturar el {formatIsoDate(selectedWaiver.localDate)}:
+                    </span>{' '}
+                    «{selectedWaiver.reason}»
+                    <span className="mt-1 block text-xs text-amber-800">
+                      Lo capturó {selectedWaiver.capturedByName || 'alguien que no dejó su nombre'} el{' '}
+                      {formatDateTimeLocal(selectedWaiver.createdAt, branchTz)}
+                    </span>
+                    <span className="block text-xs text-amber-800">
+                      El día sigue pendiente: se puede emitir cuando corresponda.
+                    </span>
+                  </div>
+                )}
                 {selectedDay && dayHasUncovered(selectedDay) && (
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-300 bg-rose-50 p-3 text-sm text-rose-900" role="alert">
                     <span>
@@ -392,6 +415,14 @@ function GlobalInvoiceContent() {
             </div>
           </CardContent>
         </Card>
+
+        {/* Motivos por los que la caja no facturó un día (solo si hay alguno) */}
+        <GlobalWaiversCard
+          waivers={waivers.data}
+          showBranch={!branchId}
+          timezone={branchTz}
+          onPick={(w) => setParams({ branchId: w.branchId, date: w.localDate })}
+        />
 
         {/* Vista previa */}
         {previewRequested && preview.isError && (

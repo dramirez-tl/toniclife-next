@@ -637,6 +637,29 @@ export interface GlobalDaysQuery {
   to: string;
 }
 
+/** Motivos por los que una sucursal no facturó un día (candado de la caja, mig 230). */
+export interface GlobalWaiversQuery {
+  from: string;
+  to: string;
+  branchId?: string;
+}
+
+export interface GlobalWaiverRecord {
+  id: string;
+  branchId: string;
+  branchCode: string | null;
+  branchName: string | null;
+  /** Día sin facturar (YYYY-MM-DD, día local de la sucursal). */
+  localDate: string;
+  reason: string;
+  capturedByName: string | null;
+  /** Cómo estaba el día al escribir el motivo: ready | blocked | pending_reissue. */
+  dayStatus: string | null;
+  pendingTotal: number | null;
+  pendingTickets: number | null;
+  createdAt: string;
+}
+
 export interface GlobalPreviewQuery {
   branchId: string;
   date: string;

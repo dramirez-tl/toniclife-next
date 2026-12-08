@@ -117,7 +117,7 @@ const navigation: NavItem[] = [
     name: 'Sistemas',
     href: '/admin/activos',
     icon: CpuChipIcon,
-    permissions: ['assets', 'assets:read', 'checker_licenses:manage'],
+    permissions: ['assets', 'assets:read', 'checker_licenses:manage', 'pos_licenses:manage'],
     children: [
       { name: 'Activos TI', href: '/admin/activos', permissions: ['assets', 'assets:read'] },
       { name: 'Insumos de TI', href: '/admin/activos/insumos', permissions: ['assets', 'assets:read'] },
@@ -126,6 +126,8 @@ const navigation: NavItem[] = [
       { name: 'Facturas de compra', href: '/admin/activos/facturas', permissions: ['assets', 'assets:read'] },
       { name: 'Etiquetas de activos', href: '/admin/activos/etiquetas', permissions: ['assets', 'assets:read'] },
       { name: 'Checadores', href: '/admin/checadores', permissions: ['checker_licenses:manage'] },
+      // 8-dic-2026: hardware, periféricos y rendimiento de cada computadora del punto de venta.
+      { name: 'Equipos del POS', href: '/admin/equipos-pos', permissions: ['assets', 'assets:read', 'pos_licenses:manage'] },
     ],
   },
   {
