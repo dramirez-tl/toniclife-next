@@ -243,7 +243,8 @@ function CourseDetailContent({ courseId }: { courseId: string }) {
           </div>
 
           {/* Sidebar lecciones */}
-          <aside className="lg:sticky lg:top-4 lg:self-start">
+          {/* top-20 = la barra superior del panel (64 px, fija) + 16 px de aire */}
+          <aside className="lg:sticky lg:top-20 lg:self-start">
             <div className="rounded-xl border border-gray-200 bg-white overflow-hidden">
               <div className="px-4 py-3 border-b border-gray-100 bg-gray-50">
                 <h3 className="text-sm font-semibold text-gray-900">{t('sidebarTitle')}</h3>

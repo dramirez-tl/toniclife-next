@@ -47,7 +47,7 @@ export function WhatsAppNoticesCard({ prefs, loading }: WhatsAppNoticesCardProps
   const disabled = loading || !available || mutation.isPending;
 
   return (
-    <Card id="whatsapp">
+    <Card id="whatsapp" className="md:scroll-mt-24">
       <CardContent className="p-6">
         <div className="flex items-center gap-3 mb-2">
           <ChatBubbleLeftRightIcon className="h-6 w-6 text-[#3E667D]" />

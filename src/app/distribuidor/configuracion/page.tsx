@@ -211,7 +211,8 @@ export default function ConfiguracionPage() {
         <div className="grid lg:grid-cols-3 gap-6">
           {/* Navegación */}
           <div className="lg:col-span-1">
-            <Card className="sticky top-8">
+            {/* top-24 = barra superior del panel (64 px, fija) + 32 px de aire */}
+            <Card className="sticky top-24">
               <CardContent className="p-6">
                 <h3 className="font-bold text-gray-900 mb-4">{t('categories')}</h3>
                 <nav className="space-y-1">
@@ -238,7 +239,7 @@ export default function ConfiguracionPage() {
             <WhatsAppNoticesCard prefs={prefs} loading={prefsLoading} />
 
             {/* Notificaciones (sin respaldo en el API todavía) */}
-            <Card id="notifications">
+            <Card id="notifications" className="md:scroll-mt-24">
               <CardContent className="p-6">
                 <SectionTitle
                   Icon={BellIcon}
@@ -287,7 +288,7 @@ export default function ConfiguracionPage() {
             </Card>
 
             {/* Privacidad (sin respaldo en el API todavía) */}
-            <Card id="privacy">
+            <Card id="privacy" className="md:scroll-mt-24">
               <CardContent className="p-6">
                 <SectionTitle
                   Icon={ShieldCheckIcon}
@@ -328,7 +329,7 @@ export default function ConfiguracionPage() {
             </Card>
 
             {/* Idioma y región: solo el idioma persiste */}
-            <Card id="language">
+            <Card id="language" className="md:scroll-mt-24">
               <CardContent className="p-6">
                 <SectionTitle Icon={GlobeAltIcon} title={t('language.title')} />
                 <div className="grid md:grid-cols-2 gap-4">
@@ -382,7 +383,7 @@ export default function ConfiguracionPage() {
             </Card>
 
             {/* Seguridad (sin respaldo en el API todavía; la contraseña se cambia en Mi perfil) */}
-            <Card id="security">
+            <Card id="security" className="md:scroll-mt-24">
               <CardContent className="p-6">
                 <SectionTitle
                   Icon={LockClosedIcon}

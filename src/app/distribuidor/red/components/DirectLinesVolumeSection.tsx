@@ -113,7 +113,7 @@ export function DirectLinesVolumeSection({ periodId, highlightMemberId }: Direct
                 <div
                   key={l.memberId}
                   ref={highlighted ? highlightRef : undefined}
-                  className={`rounded-xl border p-3 hover:bg-gray-50/60 ${
+                  className={`rounded-xl border p-3 hover:bg-gray-50/60 md:scroll-mt-20 ${
                     highlighted ? 'border-[#3E667D] bg-[#C8DDF2]/15 ring-2 ring-[#3E667D]/30' : 'border-gray-100'
                   }`}
                 >

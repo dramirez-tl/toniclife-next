@@ -131,8 +131,14 @@ export default function DistributorLayout({
         {/* Main content */}
         <div className="md:pl-64">
           {/* Tablet y escritorio: barra superior con sus boletos, sus
-              notificaciones y el menú de su cuenta (foto, configuración). */}
-          <div className="hidden md:block">
+              notificaciones y el menú de su cuenta (foto, configuración).
+              Queda fija al deslizar la página (Sistemas, 8-dic-2026). El
+              `sticky` va en ESTE envoltorio y no en la barra: una pieza fija
+              solo se mueve dentro de su contenedor, y este mide lo mismo que
+              la barra, así que puesto adentro la barra se iba con la página.
+              Mide 64 px (h-16): lo que se pegue o se desplace debajo de ella
+              lo descuenta (`md:top-16` o más, `md:scroll-mt-20` o más). */}
+          <div className="sticky top-0 z-30 hidden md:block">
             <DistributorNavbar />
           </div>
           <main className="p-4 lg:p-6">

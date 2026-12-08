@@ -272,8 +272,9 @@ function CompartirCarritoContent() {
           <Card className="lg:col-span-2">
             <CardContent className="p-4 lg:p-6">
               {/* Encabezado fijo: la búsqueda y las categorías quedan sticky;
-                  solo los productos scrollean debajo. */}
-              <div className="sticky top-0 z-10 -mx-4 -mt-4 rounded-t-xl border-b border-gray-100 bg-white px-4 pt-4 pb-3 lg:-mx-6 lg:-mt-6 lg:px-6 lg:pt-6">
+                  solo los productos scrollean debajo. Desde tablet se pega
+                  debajo de la barra superior del panel (64 px, fija). */}
+              <div className="sticky top-0 z-10 -mx-4 -mt-4 rounded-t-xl md:top-16 border-b border-gray-100 bg-white px-4 pt-4 pb-3 lg:-mx-6 lg:-mt-6 lg:px-6 lg:pt-6">
               <h2 className="text-lg font-bold text-gray-900 mb-4">
                 {t('catalog.title')}
               </h2>
@@ -397,8 +398,8 @@ function CompartirCarritoContent() {
             </CardContent>
           </Card>
 
-          {/* Carrito a compartir */}
-          <Card className="lg:sticky lg:top-6 h-fit">
+          {/* Carrito a compartir (top-22 = barra superior de 64 px + 24 px de aire) */}
+          <Card className="lg:sticky lg:top-22 h-fit">
             <CardContent className="p-4 lg:p-6">
               <div className="mb-4 flex items-center justify-between">
                 <h2 className="text-lg font-bold text-gray-900">{t('cart.title')}</h2>
