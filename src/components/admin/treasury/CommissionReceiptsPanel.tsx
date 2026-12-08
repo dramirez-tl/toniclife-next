@@ -128,8 +128,9 @@ export function CommissionReceiptsSwitch({
   const pendingSettle = settlement?.known ? settlement.pending : paid;
   const allSettled = settlement?.known === true && settlement.pending === 0;
   return (
-    <Card className="mb-6 border-border shadow-sm">
-      <CardContent className="space-y-3 p-4">
+    // Sin el relleno doble del Card base (24 px arriba y abajo además del contenido).
+    <Card className="mb-4 gap-0 border-border py-0 shadow-sm">
+      <CardContent className="space-y-3 p-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="inline-flex rounded-lg border border-gray-200 bg-gray-50 p-1" role="tablist" aria-label="Vista de comisiones">
             {tab('dispersion', 'Dispersión · etapas y lotes', 'El flujo de siempre: calcular, aprobar, mandar a un lote y conciliar')}
