@@ -80,6 +80,11 @@ export interface NetworkWorkspaceProps {
   withExport?: boolean;
   /** Contenido al final (p. ej. clientes preferentes del distribuidor). */
   footer?: ReactNode;
+  /**
+   * Todo el ancho del área de trabajo (regla del admin para fichas con tablas).
+   * Solo la ficha del admin lo pide; el panel del distribuidor conserva su ancho centrado.
+   */
+  fullWidth?: boolean;
 }
 
 export function NetworkWorkspace({
@@ -91,6 +96,7 @@ export function NetworkWorkspace({
   onInvite,
   withExport = false,
   footer,
+  fullWidth = false,
 }: NetworkWorkspaceProps) {
   const t = useTranslations('distributor.network');
   const { searchParams, get, setParams } = useQueryFilters(QUERY_DEFAULTS);
@@ -216,7 +222,7 @@ export function NetworkWorkspace({
 
   return (
     <TooltipProvider delayDuration={200}>
-      <div className="mx-auto max-w-7xl space-y-5 px-4 sm:px-6 lg:px-8">
+      <div className={`space-y-5 px-4 sm:px-6 lg:px-8 ${fullWidth ? '' : 'mx-auto max-w-7xl'}`}>
         <NetworkHeader
           title={title}
           period={overview?.period ?? null}
@@ -304,7 +310,8 @@ export function NetworkWorkspace({
         </div>
 
         <Tabs value={TAB_PARAM[tab]} onValueChange={onTabChange}>
-          <TabsList className="w-full justify-start overflow-x-auto sm:w-auto">
+          {/* overflow-y-hidden: sin él, al deslizarse en horizontal la barra también sacaba una barra de desplazamiento vertical (la marca gris junto a la última pestaña). */}
+          <TabsList className="w-full justify-start overflow-x-auto overflow-y-hidden [scrollbar-width:none] sm:w-auto [&::-webkit-scrollbar]:hidden">
             <TabsTrigger value={TAB_PARAM.explore}>{t('tabs.explore')}</TabsTrigger>
             <TabsTrigger value={TAB_PARAM.list}>{t('tabs.list')}</TabsTrigger>
             <TabsTrigger value={TAB_PARAM.volume}>{t('tabs.directLineVolume')}</TabsTrigger>
