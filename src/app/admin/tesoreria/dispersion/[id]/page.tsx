@@ -180,7 +180,14 @@ function BatchDetailContent() {
       render: (it) => (
         <div className="min-w-[10rem]">
           {it.customerId ? (
-            <Link href={`/admin/distribuidores/${it.customerId}`} className="font-medium text-primary hover:underline">
+            // La ficha abre en pestaña nueva: el lote se queda como está.
+            <Link
+              href={`/admin/distribuidores/${it.customerId}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Ver la ficha del distribuidor (pestaña nueva)"
+              className="font-medium text-primary hover:underline"
+            >
               {it.name}
             </Link>
           ) : (

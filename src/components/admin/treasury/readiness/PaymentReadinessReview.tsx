@@ -412,7 +412,12 @@ export function PaymentReadinessReview({
         <div className="flex flex-wrap items-center gap-2">
           {!hideProfileLink && (
             <Button variant="outline" size="sm" asChild>
-              <Link href={`/admin/distribuidores/${detail.customer.customerId}?tab=datos-pago`}>
+              <Link
+                href={`/admin/distribuidores/${detail.customer.customerId}?tab=datos-pago`}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Ver la ficha del distribuidor (pestaña nueva)"
+              >
                 <UserIcon className="mr-1 h-4 w-4" aria-hidden />
                 Ver ficha
               </Link>

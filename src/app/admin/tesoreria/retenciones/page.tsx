@@ -300,7 +300,14 @@ function RetencionesContent() {
         sortable: true,
         render: (r) => (
           <div className="min-w-[10rem]">
-            <Link href={`/admin/distribuidores/${r.customerId}`} className="font-medium text-primary hover:underline">
+            {/* La ficha abre en pestaña nueva: el listado se queda como está. */}
+            <Link
+              href={`/admin/distribuidores/${r.customerId}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Ver la ficha del distribuidor (pestaña nueva)"
+              className="font-medium text-primary hover:underline"
+            >
               {r.customerName ?? 'Distribuidor'}
             </Link>
             <p className="text-xs text-muted-foreground">

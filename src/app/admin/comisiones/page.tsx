@@ -470,8 +470,12 @@ function ComisionesContent() {
       sortable: true,
       render: (c) => (
         <div className="min-w-[180px]">
+          {/* La ficha abre en pestaña nueva: el listado (filtros, página) se queda como está. */}
           <Link
             href={`/admin/distribuidores/${c.customerId}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Ver la ficha del distribuidor (pestaña nueva)"
             className="text-sm font-semibold text-foreground hover:text-primary hover:underline"
           >
             {c.customerName}

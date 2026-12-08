@@ -174,8 +174,12 @@ export function WithholdingStatementSheet({
             {/* Cabecera */}
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
+                {/* La ficha abre en pestaña nueva: el listado y este panel se quedan como están. */}
                 <Link
                   href={`/admin/distribuidores/${row.customerId}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="Ver la ficha del distribuidor (pestaña nueva)"
                   className="text-base font-semibold text-primary hover:underline"
                 >
                   {row.customerName ?? 'Distribuidor'}
