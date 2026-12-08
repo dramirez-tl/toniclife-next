@@ -29,6 +29,8 @@ import type {
   DiscardInvoiceResult,
   GlobalDayStatus,
   GlobalDaysQuery,
+  GlobalWaiverRecord,
+  GlobalWaiversQuery,
   GlobalPreview,
   GlobalPreviewQuery,
   GlobalReissueResult,
@@ -364,6 +366,16 @@ export async function listInvoiceableSales(
 export async function getGlobalDays(query: GlobalDaysQuery): Promise<GlobalDayStatus[]> {
   const qs = toQueryString({ branchId: query.branchId, from: query.from, to: query.to });
   const response = await apiClient.get<GlobalDayStatus[]>(`${BASE_URL}/global-invoices/days${qs}`);
+  return response.data;
+}
+
+/**
+ * Días que la sucursal dejó sin facturar con el motivo que escribió en la caja
+ * (candado de las 11:00, POS 2.6.0). Solo lectura.
+ */
+export async function getGlobalWaivers(query: GlobalWaiversQuery): Promise<GlobalWaiverRecord[]> {
+  const qs = toQueryString({ from: query.from, to: query.to, branchId: query.branchId });
+  const response = await apiClient.get<GlobalWaiverRecord[]>(`${BASE_URL}/global-invoices/waivers${qs}`);
   return response.data;
 }
 
@@ -863,6 +875,7 @@ export const billingService = {
 
   // Global
   getGlobalDays,
+  getGlobalWaivers,
   previewGlobalInvoice,
   createGlobalInvoice,
   discardInvoice,

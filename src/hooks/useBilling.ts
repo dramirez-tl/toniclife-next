@@ -21,6 +21,7 @@ import type {
   FoliosReportQuery,
   GlobalDaysQuery,
   GlobalPreviewQuery,
+  GlobalWaiversQuery,
   ManualInvoiceRequest,
   ManualFreeInvoiceRequest,
   InvoiceListQuery,
@@ -56,6 +57,7 @@ export const billingKeys = {
     [...billingKeys.fiscalData(), 'customer', customerId] as const,
   globalDays: () => [...billingKeys.all, 'global-days'] as const,
   globalDaysList: (query?: GlobalDaysQuery) => [...billingKeys.globalDays(), query] as const,
+  globalWaivers: (query?: GlobalWaiversQuery) => [...billingKeys.all, 'global-waivers', query] as const,
   globalPreview: () => [...billingKeys.all, 'global-preview'] as const,
   globalPreviewFor: (query?: GlobalPreviewQuery) => [...billingKeys.globalPreview(), query] as const,
   catalogs: () => [...billingKeys.all, 'catalogs'] as const,
@@ -414,6 +416,22 @@ export function useGlobalDays(query: GlobalDaysQuery | null) {
     queryFn: () => billingService.getGlobalDays(query!),
     enabled: !!query?.branchId && !!query?.from && !!query?.to,
     staleTime: 30 * 1000,
+  });
+}
+
+/**
+ * Motivos por los que una sucursal no facturó un día (candado de la caja a las
+ * 11:00). Solo lectura. Sin reintentos: si el servidor aún no tiene la ruta, la
+ * pantalla simplemente no muestra la sección.
+ */
+export function useGlobalWaivers(query: GlobalWaiversQuery | null) {
+  return useQuery({
+    queryKey: billingKeys.globalWaivers(query ?? undefined),
+    queryFn: () => billingService.getGlobalWaivers(query!),
+    enabled: !!query?.from && !!query?.to,
+    staleTime: 60 * 1000,
+    gcTime: 5 * 60 * 1000,
+    retry: false,
   });
 }
 
