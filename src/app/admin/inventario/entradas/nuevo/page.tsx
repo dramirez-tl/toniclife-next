@@ -51,6 +51,9 @@ const ENTRY_REASONS = [
   { value: MovementReason.INITIAL_STOCK, label: 'Stock inicial' },
   { value: MovementReason.PRODUCTION, label: 'Producción' },
   { value: MovementReason.FOUND, label: 'Producto encontrado' },
+  // Operaciones (8-dic-2026): una entrada que corrige existencias. El API ya lo
+  // acepta (mismo motivo `adjustment` de las salidas; categoría «ajuste»).
+  { value: MovementReason.ADJUSTMENT, label: 'Ajuste de inventario' },
 ];
 
 interface EntryItem {
