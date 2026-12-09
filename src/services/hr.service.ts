@@ -28,6 +28,8 @@ import type {
   AttendanceDayQuery,
   AttendanceDaySummary,
   AttendanceMonthCalendar,
+  AttendanceMonthOverview,
+  AttendanceOverviewQuery,
   ManualAttendanceInput,
   CorrectAttendanceInput,
   Vacation,
@@ -391,6 +393,22 @@ class HrService {
     const { data } = await api.get<AttendanceDaySummary>('/hr/attendance/day', {
       params: {
         date: query.date || undefined,
+        branchId: query.branchId || undefined,
+        search: query.search || undefined,
+      },
+    });
+    return data;
+  }
+
+  /**
+   * Calendario general del mes: cuántos asistieron, llegaron tarde o faltaron
+   * cada día, y el mes de cada colaborador en corto. Mismas reglas que el
+   * calendario del expediente.
+   */
+  async getAttendanceOverview(query: AttendanceOverviewQuery): Promise<AttendanceMonthOverview> {
+    const { data } = await api.get<AttendanceMonthOverview>('/hr/attendance/calendar', {
+      params: {
+        month: query.month,
         branchId: query.branchId || undefined,
         search: query.search || undefined,
       },

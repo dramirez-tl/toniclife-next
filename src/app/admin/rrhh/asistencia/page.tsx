@@ -4,9 +4,14 @@
 //
 // Los eventos los genera el checador del POS Electron: el empleado teclea su
 // número, la webcam toma la foto y el API guarda el toque con la sucursal de
-// la TERMINAL. Aquí solo se consulta (pestañas "Eventos" y "Resumen del día")
-// y, con permiso hr:manage, se captura a mano lo que el checador no alcanzó a
-// registrar y se corrige (tipo u hora, con motivo) una checada mal registrada.
+// la TERMINAL. Aquí solo se consulta (pestañas "Eventos", "Resumen del día" y
+// "Calendario") y, con permiso hr:manage, se captura a mano lo que el checador
+// no alcanzó a registrar y se corrige (tipo u hora, con motivo) una checada mal
+// registrada.
+//
+// "Calendario" (9-dic-2026) es la vista general del mes: cuántos asistieron,
+// llegaron tarde o faltaron cada día, y el mes de cada colaborador. Va por MES
+// (no usa Desde/Hasta ni Tipo) y respeta Sucursal y Buscar.
 //
 // Los cuatro tipos replican el checador viejo (v1): Entrada, Salida a comer,
 // Regreso de comer y Salida.
@@ -43,6 +48,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
+import { AttendanceOverview } from '@/components/admin/hr/AttendanceOverview';
 import { DataTable, DataTablePagination, type DataTableColumn } from '@/components/ui/DataTable';
 import { useQueryFilters } from '@/hooks/useQueryFilters';
 import {
@@ -157,7 +163,12 @@ function AsistenciaContent() {
   });
 
   const today = todayCdmx();
-  const tab = get('tab') === 'resumen' ? 'resumen' : 'eventos';
+  const rawTab = get('tab');
+  const tab = rawTab === 'resumen' || rawTab === 'calendario' ? rawTab : 'eventos';
+  const isCalendar = tab === 'calendario';
+  // Mes del calendario ('YYYY-MM'); sin él, el mes en curso.
+  const rawMonth = get('month');
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(rawMonth) ? rawMonth : today.slice(0, 7);
   const branch = get('branch');
   const type = get('type');
   const search = get('search');
@@ -192,13 +203,15 @@ function AsistenciaContent() {
 
   const applySearch = () => setParams({ search: searchDraft.trim() || null, page: null });
 
-  const hasFilters =
-    !!search ||
-    !!employeeId ||
-    branch !== 'all' ||
-    type !== 'all' ||
-    from !== today ||
-    to !== today;
+  // El calendario va por mes: de los filtros solo usa Sucursal y Buscar.
+  const hasFilters = isCalendar
+    ? !!search || branch !== 'all'
+    : !!search ||
+      !!employeeId ||
+      branch !== 'all' ||
+      type !== 'all' ||
+      from !== today ||
+      to !== today;
 
   const clearFilters = () => {
     setSearchDraft('');
@@ -211,6 +224,13 @@ function AsistenciaContent() {
       to: null,
       page: null,
     });
+  };
+
+  // En el calendario solo se limpian sus dos filtros: el rango de fechas de las
+  // otras pestañas no se ve ahí y no debe cambiar a escondidas.
+  const clearCalendarFilters = () => {
+    setSearchDraft('');
+    setParams({ search: null, branch: 'all', page: null });
   };
 
   return (
@@ -241,25 +261,33 @@ function AsistenciaContent() {
       {/* Filtros */}
       <Card className="mb-6">
         <CardContent className="space-y-4 p-4 sm:p-6">
-          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-5">
-            <div>
-              <Label className="mb-1 block text-xs text-muted-foreground">Desde</Label>
-              <Input
-                type="date"
-                value={from}
-                max={to}
-                onChange={(e) => setParams({ from: e.target.value || null, page: null })}
-              />
-            </div>
-            <div>
-              <Label className="mb-1 block text-xs text-muted-foreground">Hasta</Label>
-              <Input
-                type="date"
-                value={to}
-                min={from}
-                onChange={(e) => setParams({ to: e.target.value || null, page: null })}
-              />
-            </div>
+          <div
+            className={
+              isCalendar ? 'grid gap-3 md:grid-cols-2' : 'grid gap-3 md:grid-cols-2 lg:grid-cols-5'
+            }
+          >
+            {!isCalendar && (
+              <>
+                <div>
+                  <Label className="mb-1 block text-xs text-muted-foreground">Desde</Label>
+                  <Input
+                    type="date"
+                    value={from}
+                    max={to}
+                    onChange={(e) => setParams({ from: e.target.value || null, page: null })}
+                  />
+                </div>
+                <div>
+                  <Label className="mb-1 block text-xs text-muted-foreground">Hasta</Label>
+                  <Input
+                    type="date"
+                    value={to}
+                    min={from}
+                    onChange={(e) => setParams({ to: e.target.value || null, page: null })}
+                  />
+                </div>
+              </>
+            )}
             <div>
               <Label className="mb-1 block text-xs text-muted-foreground">Sucursal</Label>
               <SearchableSelect
@@ -270,19 +298,21 @@ function AsistenciaContent() {
                 allValue="all"
               />
             </div>
-            <div>
-              <Label className="mb-1 block text-xs text-muted-foreground">Tipo</Label>
-              <SearchableSelect
-                options={ATTENDANCE_EVENT_TYPES.map((t) => ({
-                  value: t,
-                  label: EVENT_TYPE_LABELS[t],
-                }))}
-                value={type}
-                onChange={(v) => setParams({ type: v, page: null })}
-                allLabel="Todos los tipos"
-                allValue="all"
-              />
-            </div>
+            {!isCalendar && (
+              <div>
+                <Label className="mb-1 block text-xs text-muted-foreground">Tipo</Label>
+                <SearchableSelect
+                  options={ATTENDANCE_EVENT_TYPES.map((t) => ({
+                    value: t,
+                    label: EVENT_TYPE_LABELS[t],
+                  }))}
+                  value={type}
+                  onChange={(v) => setParams({ type: v, page: null })}
+                  allLabel="Todos los tipos"
+                  allValue="all"
+                />
+              </div>
+            )}
             <div>
               <Label className="mb-1 block text-xs text-muted-foreground">Buscar</Label>
               <Input
@@ -290,12 +320,16 @@ function AsistenciaContent() {
                 onChange={(e) => setSearchDraft(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && applySearch()}
                 onBlur={applySearch}
-                placeholder="Número de empleado o nombre"
+                placeholder={
+                  isCalendar
+                    ? 'Número de empleado, nombre o departamento'
+                    : 'Número de empleado o nombre'
+                }
               />
             </div>
           </div>
 
-          {employeeId && (
+          {employeeId && !isCalendar && (
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-2 rounded-full border border-primary bg-primary/10 px-3 py-1 text-xs text-primary">
                 Empleado:{' '}
@@ -319,29 +353,35 @@ function AsistenciaContent() {
             </div>
           )}
 
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <FilterChip
-              active={from === today && to === today}
-              onClick={() => setParams({ from: today, to: today, page: null })}
-            >
-              Hoy
-            </FilterChip>
-            <FilterChip
-              active={from === addDays(today, -6) && to === today}
-              onClick={() => setParams({ from: addDays(today, -6), to: today, page: null })}
-            >
-              Últimos 7 días
-            </FilterChip>
-            {hasFilters && (
-              <button
-                type="button"
-                className="text-xs text-primary underline"
-                onClick={clearFilters}
-              >
-                Limpiar filtros
-              </button>
-            )}
-          </div>
+          {(!isCalendar || hasFilters) && (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              {!isCalendar && (
+                <>
+                  <FilterChip
+                    active={from === today && to === today}
+                    onClick={() => setParams({ from: today, to: today, page: null })}
+                  >
+                    Hoy
+                  </FilterChip>
+                  <FilterChip
+                    active={from === addDays(today, -6) && to === today}
+                    onClick={() => setParams({ from: addDays(today, -6), to: today, page: null })}
+                  >
+                    Últimos 7 días
+                  </FilterChip>
+                </>
+              )}
+              {hasFilters && (
+                <button
+                  type="button"
+                  className="text-xs text-primary underline"
+                  onClick={isCalendar ? clearCalendarFilters : clearFilters}
+                >
+                  Limpiar filtros
+                </button>
+              )}
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -349,6 +389,7 @@ function AsistenciaContent() {
         <TabsList>
           <TabsTrigger value="eventos">Eventos</TabsTrigger>
           <TabsTrigger value="resumen">Resumen del día</TabsTrigger>
+          <TabsTrigger value="calendario">Calendario</TabsTrigger>
         </TabsList>
 
         {/* Radix solo monta la pestaña activa: cada consulta se dispara al
@@ -381,6 +422,20 @@ function AsistenciaContent() {
             branchId={branchId}
             search={filteredEmployee?.employeeNumber || search || undefined}
             onPhoto={setPhoto}
+          />
+        </TabsContent>
+
+        <TabsContent value="calendario" className="mt-6">
+          <AttendanceOverview
+            month={month}
+            branchId={branchId}
+            branchName={branches.find((b) => b.id === branchId)?.name}
+            search={search || undefined}
+            onMonthChange={(next) =>
+              setParams({ month: next === today.slice(0, 7) ? null : next, page: null })
+            }
+            // El detalle con fotos de un día vive en «Resumen del día».
+            onOpenDay={(date) => setParams({ tab: 'resumen', from: date, to: date, page: null })}
           />
         </TabsContent>
       </Tabs>
