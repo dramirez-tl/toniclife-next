@@ -42,7 +42,8 @@ interface NavItem {
 const navigation: NavItem[] = [
   { name: 'home', href: '/' },
   { name: 'products', href: '/productos' },
-  { name: 'evaluation', href: '/quiz', highlight: true },
+  // «Evaluación de Salud» (/quiz) se quitó del menú a petición de Sistemas
+  // (Diego, 9-dic-2026). La página sigue existiendo; solo ya no se ofrece aquí.
 ];
 
 // Cookie NEXT_LOCALE como "store" de solo lectura: no emite cambios (el

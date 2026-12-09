@@ -484,6 +484,48 @@ export function equipmentSummary(items: readonly EvaluatedEquipment[]): Equipmen
   return s;
 }
 
+// ============================================================================
+// FILTRO POR SUCURSAL (Sistemas, 9-dic-2026: «un select para filtrar por sucursal»)
+// ============================================================================
+
+export interface EquipmentBranchOption {
+  value: string;
+  /** «101 · CEDEA Morelia TL» */
+  label: string;
+  /** «2 cajas» */
+  hint: string;
+}
+
+/** Las sucursales que tienen cajas, por clave, con cuántas cajas tiene cada una. */
+export function equipmentBranchOptions(items: readonly EvaluatedEquipment[]): EquipmentBranchOption[] {
+  const byBranch = new Map<string, { code: string; name: string; count: number }>();
+  for (const it of items) {
+    const id = it.row.branchId;
+    if (!id) continue;
+    const entry = byBranch.get(id) ?? { code: '', name: '', count: 0 };
+    entry.code ||= (it.row.branchCode ?? '').trim();
+    entry.name ||= (it.row.branchName ?? '').trim();
+    entry.count += 1;
+    byBranch.set(id, entry);
+  }
+  return [...byBranch.entries()]
+    .sort(
+      ([, a], [, b]) =>
+        a.code.localeCompare(b.code, 'es', { numeric: true }) || a.name.localeCompare(b.name, 'es'),
+    )
+    .map(([value, b]) => ({
+      value,
+      label: [b.code, b.name].filter(Boolean).join(' · ') || 'Sucursal sin nombre',
+      hint: b.count === 1 ? '1 caja' : `${b.count} cajas`,
+    }));
+}
+
+/** Las cajas de esa sucursal. Sin sucursal elegida (o una que ya no tiene cajas) = todas. */
+export function filterByBranch(items: readonly EvaluatedEquipment[], branchId: string): EvaluatedEquipment[] {
+  if (!branchId || !items.some((it) => it.row.branchId === branchId)) return [...items];
+  return items.filter((it) => it.row.branchId === branchId);
+}
+
 const LEVEL_ORDER: Record<EquipmentLevel, number> = { critical: 0, attention: 1, no_report: 2, ok: 3 };
 
 /** Primero lo urgente; dentro de cada nivel, por sucursal y caja. */
