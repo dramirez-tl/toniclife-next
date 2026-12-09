@@ -4,12 +4,14 @@ import {
   diskHealthLabel,
   diskLabel,
   diskLifeText,
+  equipmentBranchOptions,
   equipmentFacts,
   equipmentName,
   equipmentSignal,
   equipmentSummary,
   evaluateEquipment,
   evaluateRows,
+  filterByBranch,
   realPrinters,
   sortEquipment,
   type PosEquipmentRow,
@@ -241,5 +243,41 @@ describe('señal, textos y resumen', () => {
     );
     expect(equipmentSummary(items)).toEqual({ total: 5, ok: 2, attention: 1, critical: 1, noReport: 1, withoutCamera: 1, withoutSpeakers: 1 });
     expect(sortEquipment(items).map((i) => i.row.id)).toEqual(['d', 'c', 'b', 'e', 'a']);
+  });
+});
+
+describe('filtro por sucursal', () => {
+  const items = evaluateRows(
+    [
+      row(system(), { id: 'a', branchId: 'b254', branchCode: '254', branchName: 'Irapuato de ejemplo', label: 'Caja 2' }),
+      row(null, { id: 'b', branchId: 'b101', branchCode: '101', branchName: 'CEDEA de ejemplo', label: 'Caja 1' }),
+      row(system({ cameras: [] }), { id: 'c', branchId: 'b101', branchCode: '101', branchName: 'CEDEA de ejemplo', label: 'Caja 2' }),
+      row(system(), { id: 'd', branchId: 'b20', branchCode: '20', branchName: 'Otra de ejemplo', label: 'Caja 1' }),
+      row(system(), { id: 'e', branchId: 'b254', branchCode: '254', branchName: 'Irapuato de ejemplo', label: 'Caja 1' }),
+    ],
+    NOW,
+  );
+
+  it('las sucursales que tienen cajas, por clave (numérica) y con cuántas cajas', () => {
+    expect(equipmentBranchOptions(items)).toEqual([
+      { value: 'b20', label: '20 · Otra de ejemplo', hint: '1 caja' },
+      { value: 'b101', label: '101 · CEDEA de ejemplo', hint: '2 cajas' },
+      { value: 'b254', label: '254 · Irapuato de ejemplo', hint: '2 cajas' },
+    ]);
+    expect(equipmentBranchOptions([])).toEqual([]);
+    // Sin clave o sin nombre no se queda en blanco.
+    const odd = evaluateRows([row(system(), { id: 'x', branchId: 'bx', branchCode: null, branchName: null })], NOW);
+    expect(equipmentBranchOptions(odd)).toEqual([{ value: 'bx', label: 'Sucursal sin nombre', hint: '1 caja' }]);
+  });
+
+  it('deja solo las cajas de la sucursal elegida, y el resumen sale de ellas', () => {
+    const only = filterByBranch(items, 'b101');
+    expect(only.map((i) => i.row.id).sort()).toEqual(['b', 'c']);
+    expect(equipmentSummary(only)).toMatchObject({ total: 2, noReport: 1, withoutCamera: 1 });
+  });
+
+  it('sin sucursal elegida, o con una que ya no tiene cajas, se ven todas', () => {
+    expect(filterByBranch(items, '')).toHaveLength(5);
+    expect(filterByBranch(items, 'ya-no-existe')).toHaveLength(5);
   });
 });

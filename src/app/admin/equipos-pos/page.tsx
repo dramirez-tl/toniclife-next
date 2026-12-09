@@ -37,9 +37,11 @@ import {
   diskHealthLabel,
   diskLabel,
   diskLifeText,
+  equipmentBranchOptions,
   equipmentName,
   equipmentSummary,
   evaluateRows,
+  filterByBranch,
   realPrinters,
   sortEquipment,
   type EquipmentDevice,
@@ -113,6 +115,8 @@ function PosEquipmentContent() {
   const query = usePosEquipment();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('');
+  // Sucursal elegida (Sistemas, 9-dic-2026): las tarjetas y la tabla muestran solo sus cajas.
+  const [branch, setBranch] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
 
   // «hace N min» avanza aunque no llegue nada nuevo.
@@ -122,7 +126,10 @@ function PosEquipmentContent() {
     return () => window.clearInterval(timer);
   }, []);
 
-  const items = useMemo(() => sortEquipment(evaluateRows(query.data ?? [], now)), [query.data, now]);
+  const allItems = useMemo(() => sortEquipment(evaluateRows(query.data ?? [], now)), [query.data, now]);
+  const branchOptions = useMemo(() => equipmentBranchOptions(allItems), [allItems]);
+  const items = useMemo(() => filterByBranch(allItems, branch), [allItems, branch]);
+  const branchLabel = branchOptions.find((b) => b.value === branch)?.label ?? null;
   const summary = useMemo(() => equipmentSummary(items), [items]);
 
   const visible = useMemo(() => {
@@ -140,7 +147,7 @@ function PosEquipmentContent() {
     });
   }, [items, search, filter]);
 
-  const open = items.find((it) => it.row.id === openId) ?? null;
+  const open = allItems.find((it) => it.row.id === openId) ?? null;
 
   const columns: DataTableColumn<EvaluatedEquipment>[] = [
     {
@@ -312,12 +319,22 @@ function PosEquipmentContent() {
                 />
               </div>
               <SearchableSelect
+                options={branchOptions}
+                value={branchLabel ? branch : ''}
+                onChange={setBranch}
+                placeholder="Todas las sucursales"
+                allLabel="Todas las sucursales"
+                className="w-full sm:w-72"
+                aria-label="Filtrar por sucursal"
+              />
+              <SearchableSelect
                 options={LEVEL_OPTIONS}
                 value={filter}
                 onChange={setFilter}
                 placeholder="Todos"
                 allLabel="Todos"
                 className="w-48"
+                aria-label="Filtrar por diagnóstico"
               />
               <Button type="button" variant="outline" onClick={() => void query.refetch()} disabled={query.isFetching}>
                 <ArrowPathIcon className={cn('h-4 w-4', query.isFetching && 'animate-spin')} aria-hidden="true" />
@@ -325,6 +342,7 @@ function PosEquipmentContent() {
               </Button>
             </div>
             <p className="text-sm text-muted-foreground">
+              {branchLabel ? `${branchLabel}: ` : ''}
               {summary.total === 1 ? '1 caja activa' : `${summary.total} cajas activas`} · {summary.withoutCamera} sin cámara ·{' '}
               {summary.withoutSpeakers} sin bocinas. Toca un renglón para ver el detalle del equipo.
             </p>
