@@ -36,24 +36,62 @@ export function rfcListParams(opts: { enabled: boolean; rfc?: string; onlyRepeat
   };
 }
 
+/**
+ * De quién es el RFC de la ficha. En Tonic Life ese RFC es «a quién se le facturan
+ * sus compras» y muy seguido es de otra persona (la líder de la red). Tesorería lo
+ * leía como el RFC del distribuidor (8-dic-2026: un RFC «también en 125 cuentas»
+ * que no era de quien estaban dando de alta para su pago).
+ */
+export type RfcOwner = 'own' | 'other' | 'unknown';
+
 export interface RfcLine {
   /** 'ficha' = el RFC de la ficha (facturación); 'nomina' = el del recibo, cuando es otro. */
   kind: 'ficha' | 'nomina';
   value: string;
   /** En cuántas OTRAS cuentas vigentes está (0 = solo en esta). */
   shared: number;
+  /** Solo el de la ficha y solo si el servidor lo dice: de quién es. */
+  owner?: RfcOwner;
 }
 
-type RfcFields = Pick<Customer, 'rfc' | 'payrollRfc' | 'rfcSharedCount' | 'payrollRfcSharedCount'>;
+type RfcFields = Pick<Customer, 'rfc' | 'payrollRfc' | 'rfcSharedCount' | 'payrollRfcSharedCount' | 'rfcOwner'>;
 
-/** Lo que se enseña en la celda: el RFC de la ficha y, debajo, el de nómina si es otro. */
+/**
+ * Lo que se enseña en la celda: el RFC de la ficha y el de nómina si es otro. Cuando el
+ * de la ficha es de OTRA persona, primero va el propio (el del recibo), que es el que
+ * identifica al distribuidor.
+ */
 export function rfcLines(customer: RfcFields): RfcLine[] {
-  const lines: RfcLine[] = [];
   const rfc = (customer.rfc ?? '').trim();
   const payroll = (customer.payrollRfc ?? '').trim();
-  if (rfc) lines.push({ kind: 'ficha', value: rfc, shared: Math.max(0, customer.rfcSharedCount ?? 0) });
-  if (payroll && payroll !== rfc) lines.push({ kind: 'nomina', value: payroll, shared: Math.max(0, customer.payrollRfcSharedCount ?? 0) });
-  return lines;
+  const owner = customer.rfcOwner ?? undefined;
+  const ficha: RfcLine | null = rfc
+    ? { kind: 'ficha', value: rfc, shared: Math.max(0, customer.rfcSharedCount ?? 0), ...(owner ? { owner } : {}) }
+    : null;
+  const nomina: RfcLine | null =
+    payroll && payroll !== rfc
+      ? { kind: 'nomina', value: payroll, shared: Math.max(0, customer.payrollRfcSharedCount ?? 0) }
+      : null;
+  const ordered = owner === 'other' ? [nomina, ficha] : [ficha, nomina];
+  return ordered.filter((line): line is RfcLine => line !== null);
+}
+
+/** ¿El RFC de la ficha es de otra persona? (se le factura a alguien más) */
+export const isBilledToOther = (line: RfcLine): boolean => line.kind === 'ficha' && line.owner === 'other';
+
+/** Letrero encima del RFC para que no se lea como el del distribuidor; null = no hace falta. */
+export function rfcLineCaption(line: RfcLine, lines: readonly RfcLine[]): string | null {
+  if (isBilledToOther(line)) return 'Se le factura a';
+  if (line.kind === 'nomina') {
+    // Con el de la ficha a nombre de otra persona, el de nómina es el suyo.
+    return lines.some(isBilledToOther) ? 'RFC propio' : 'Nómina';
+  }
+  return null;
+}
+
+/** Se le factura a otra persona y no hay RFC propio capturado: Tesorería no puede timbrarle. */
+export function lacksOwnRfc(customer: RfcFields): boolean {
+  return customer.rfcOwner === 'other' && !(customer.payrollRfc ?? '').trim();
 }
 
 /** "También en 1 cuenta" / "También en 3 cuentas". */
@@ -63,6 +101,10 @@ export function rfcSharedLabel(shared: number): string {
 
 /** Texto de ayuda de la señal de repetido. */
 export function rfcSharedTitle(line: RfcLine): string {
+  if (isBilledToOther(line)) {
+    const more = line.shared === 1 ? 'otra cuenta' : `otras ${line.shared.toLocaleString('es-MX')} cuentas`;
+    return `Las compras de esta cuenta se facturan a este RFC, que no es el del distribuidor. También está en ${more}. Tócalo para verlas juntas.`;
+  }
   const what = line.kind === 'nomina' ? 'Este RFC de nómina' : 'Este RFC';
   return `${what} también está en ${line.shared === 1 ? 'otra cuenta' : `otras ${line.shared.toLocaleString('es-MX')} cuentas`}. Tócalo para verlas juntas.`;
 }
