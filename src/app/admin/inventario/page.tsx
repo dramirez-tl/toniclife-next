@@ -34,10 +34,13 @@ import {
 import { useActiveBranches } from '@/hooks/useBranches';
 import { isBranchScopedUser } from '@/lib/branch-scope';
 import { useAppSelector } from '@/store/hooks';
-import { selectUser } from '@/store/slices/authSlice';
+import { selectUser, selectUserPermissions, selectUserRoles } from '@/store/slices/authSlice';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { ProductThumb } from '@/components/admin/inventory/ProductThumb';
 import { ProductBranchesDialog } from '@/components/admin/inventory/ProductBranchesDialog';
+import { InventoryPauseActions, InventoryPauseBanner } from '@/components/admin/inventory/InventoryPause';
+import { useInventoryPause } from '@/hooks/useInventoryPause';
+import { canManageInventoryPause, netSold, pendingIndex, shelfExpected } from '@/lib/inventory/pause';
 import type { BranchStockQueryDto } from '@/types/inventory';
 import { PermissionGuard } from '@/components/auth';
 import { useQueryFilters } from '@/hooks/useQueryFilters';
@@ -178,6 +181,20 @@ function InventarioContent() {
   const allStats = useConsolidatedStockStats(statsParams, allEnabled);
   const exportStock = useExportBranchStock();
   const exportAllStock = useExportConsolidatedStock();
+
+  // Pausa de inventario para auditoría (Operaciones, 8-dic-2026): con UNA sucursal
+  // elegida. En pausa el Total no se mueve y la tabla muestra lo vendido y lo que
+  // debe haber físicamente. Si el servidor aún no tiene la función, no se ve nada.
+  const pauseBranchId = !isAll && selectedBranch ? selectedBranch : null;
+  const pauseStatus = useInventoryPause(pauseBranchId);
+  const pauseActive = !!pauseBranchId && pauseStatus.data?.active === true;
+  const pausePending = useMemo(
+    () => pendingIndex(pauseStatus.data?.pause?.products),
+    [pauseStatus.data],
+  );
+  const userPermissions = useAppSelector(selectUserPermissions);
+  const userRoles = useAppSelector(selectUserRoles);
+  const canManagePause = !branchScoped && canManageInventoryPause(userPermissions, userRoles);
   const exporting = exportStock.isPending || exportAllStock.isPending;
 
   const { isLoading, isFetching, error, refetch } = isAll ? allStock : branchStock;
@@ -349,7 +366,7 @@ function InventarioContent() {
     },
     {
       key: 'total',
-      header: 'Total',
+      header: pauseActive ? 'Total (congelado)' : 'Total',
       headerClassName: 'text-center',
       cellClassName: 'text-center',
       sortable: true,
@@ -358,6 +375,48 @@ function InventarioContent() {
         <span className="font-semibold text-gray-900">{formatNumber(item.quantityOnHand)}</span>
       ),
     },
+    // Solo con la sucursal en pausa por auditoría: lo vendido desde que se pausó y lo
+    // que debe haber físicamente (Total congelado − vendido + devuelto).
+    ...(pauseActive
+      ? ([
+          {
+            key: 'pauseSold',
+            header: 'Vendido en la pausa',
+            headerClassName: 'text-center whitespace-normal leading-tight min-w-[110px]',
+            cellClassName: 'text-center',
+            sortable: true,
+            sortValue: (item) => netSold(pausePending.get(item.productId)),
+            render: (item) => {
+              const pending = pausePending.get(item.productId);
+              const sold = pending?.sold ?? 0;
+              const returned = pending?.returned ?? 0;
+              return (
+                <span className={sold > 0 ? 'font-semibold text-orange-700' : 'text-gray-400'}>
+                  {formatNumber(sold)}
+                  {returned > 0 && (
+                    <span className="block whitespace-nowrap text-xs font-normal text-emerald-700">
+                      +{formatNumber(returned)} devuelto
+                    </span>
+                  )}
+                </span>
+              );
+            },
+          },
+          {
+            key: 'pauseShelf',
+            header: 'Debe haber en anaquel',
+            headerClassName: 'text-center whitespace-normal leading-tight min-w-[110px]',
+            cellClassName: 'text-center',
+            sortable: true,
+            sortValue: (item) => shelfExpected(item.quantityOnHand, pausePending.get(item.productId)),
+            render: (item) => (
+              <span className="font-bold text-gray-900">
+                {formatNumber(shelfExpected(item.quantityOnHand, pausePending.get(item.productId)))}
+              </span>
+            ),
+          },
+        ] satisfies DataTableColumn<StockTableRow>[])
+      : []),
     {
       key: 'reserved',
       header: 'Reservado',
@@ -593,9 +652,11 @@ function InventarioContent() {
           </div>
 
           {/* Branch Selector */}
-          <Card className="mb-6 border-gray-100 shadow-sm">
+          <Card
+            className={`mb-6 shadow-sm ${pauseActive ? 'border-2 border-orange-400' : 'border-gray-100'}`}
+          >
             <CardContent className="p-6">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-center gap-4">
                   <BuildingStorefrontIcon className="h-8 w-8 text-[#3E667D]" />
                   <div className="flex-1 min-w-0">
@@ -617,6 +678,14 @@ function InventarioContent() {
                         className="max-w-sm"
                       />
                     )}
+                    {pauseActive && (
+                      <span
+                        className="mt-2 inline-flex items-center rounded-full bg-orange-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-orange-800"
+                        data-testid="pause-badge"
+                      >
+                        En auditoría · existencias congeladas
+                      </span>
+                    )}
                     {isAll && (
                       <p className="mt-2 text-sm text-gray-600" data-testid="all-branches-summary">
                         Se suman las existencias de {allBranchesCount} sucursales
@@ -634,7 +703,15 @@ function InventarioContent() {
                     )}
                   </div>
                 </div>
-                <div className="flex gap-3">
+                <div className="flex flex-wrap gap-3">
+                  {pauseBranchId && (
+                    <InventoryPauseActions
+                      branchId={pauseBranchId}
+                      branchName={branches?.find((b) => b.id === pauseBranchId)?.name || 'la sucursal'}
+                      timezone={branches?.find((b) => b.id === pauseBranchId)?.timezone || DEFAULT_TIMEZONE}
+                      canManage={canManagePause}
+                    />
+                  )}
                   <Button
                     variant="outline"
                     onClick={handleExport}
@@ -652,6 +729,13 @@ function InventarioContent() {
               </div>
             </CardContent>
           </Card>
+
+          {pauseBranchId && (
+            <InventoryPauseBanner
+              branchId={pauseBranchId}
+              timezone={branches?.find((b) => b.id === pauseBranchId)?.timezone || DEFAULT_TIMEZONE}
+            />
+          )}
 
           {/* Filters and Search */}
           <Card className="mb-6 border-gray-100 shadow-sm">
