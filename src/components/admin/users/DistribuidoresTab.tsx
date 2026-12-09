@@ -39,7 +39,17 @@ import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { getMlmTypeConfig } from '@/lib/mlmType';
-import { canSeeRfcInList, isRfcUnsupportedError, rfcLines, rfcListParams, rfcSharedLabel, rfcSharedTitle } from '@/lib/customer-rfc';
+import {
+  canSeeRfcInList,
+  isBilledToOther,
+  isRfcUnsupportedError,
+  lacksOwnRfc,
+  rfcLineCaption,
+  rfcLines,
+  rfcListParams,
+  rfcSharedLabel,
+  rfcSharedTitle,
+} from '@/lib/customer-rfc';
 
 type BadgeVariant = 'default' | 'secondary' | 'success' | 'info' | 'warning' | 'destructive' | 'outline';
 
@@ -316,10 +326,17 @@ export function DistribuidoresTab() {
               if (lines.length === 0) return <span className="text-sm text-muted-foreground">-</span>;
               return (
                 <div className="flex flex-col gap-1.5">
-                  {lines.map((line) => (
+                  {lines.map((line) => {
+                    // «Se le factura a» = el RFC de la ficha es de otra persona (a quien se le
+                    // facturan sus compras): se dice, para que no se lea como el del distribuidor.
+                    const caption = rfcLineCaption(line, lines);
+                    const billedToOther = isBilledToOther(line);
+                    return (
                     <div key={line.kind} className="flex flex-col items-start gap-0.5">
-                      <span className="font-mono text-sm text-foreground">
-                        {line.kind === 'nomina' && <span className="mr-1 font-sans text-xs text-muted-foreground">Nómina:</span>}
+                      {caption && <span className="whitespace-nowrap text-xs text-muted-foreground">{caption}</span>}
+                      <span
+                        className={`whitespace-nowrap font-mono text-sm ${billedToOther ? 'text-muted-foreground' : 'text-foreground'}`}
+                      >
                         {line.value}
                       </span>
                       {line.shared > 0 && (
@@ -327,14 +344,27 @@ export function DistribuidoresTab() {
                           type="button"
                           onClick={() => showAccountsWithRfc(line.value)}
                           title={rfcSharedTitle(line)}
-                          className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-100"
+                          className={
+                            billedToOther
+                              ? 'inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-slate-300 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100'
+                              : 'inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-100'
+                          }
                         >
-                          <ExclamationTriangleIcon className="h-3 w-3" />
+                          {!billedToOther && <ExclamationTriangleIcon className="h-3 w-3" />}
                           {rfcSharedLabel(line.shared)}
                         </button>
                       )}
                     </div>
-                  ))}
+                    );
+                  })}
+                  {lacksOwnRfc(customer) && (
+                    <span
+                      className="whitespace-nowrap text-xs font-medium text-amber-700"
+                      title="Sus compras se facturan a otra persona y no tiene RFC propio capturado. Tesorería lo captura en «Datos del recibo» para poder timbrarle."
+                    >
+                      Sin RFC propio
+                    </span>
+                  )}
                 </div>
               );
             },

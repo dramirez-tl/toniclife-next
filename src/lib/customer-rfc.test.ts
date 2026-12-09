@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { canSeeRfcInList, isRfcUnsupportedError, rfcLines, rfcListParams, rfcSharedLabel, rfcSharedTitle } from './customer-rfc';
+import {
+  canSeeRfcInList,
+  isBilledToOther,
+  isRfcUnsupportedError,
+  lacksOwnRfc,
+  rfcLineCaption,
+  rfcLines,
+  rfcListParams,
+  rfcSharedLabel,
+  rfcSharedTitle,
+} from './customer-rfc';
 
 // El RFC en Admin › Usuarios › «Distribuidores y clientes» (Sistemas, 3-dic-2026).
 // Los RFC de estas pruebas son inventados: no son de nadie.
@@ -62,6 +72,47 @@ describe('lo que se enseña en la celda', () => {
     expect(rfcLines({ rfc: '  ', payrollRfc: '' })).toEqual([]);
     // Sin conteos: el RFC se ve, sin señal de repetido.
     expect(rfcLines({ rfc: PERSONA })).toEqual([{ kind: 'ficha', value: PERSONA, shared: 0 }]);
+  });
+
+  it('cuando el RFC de la ficha es de OTRA persona se dice «Se le factura a» y el propio va primero', () => {
+    // Caso del 8-dic-2026: se le factura a su líder (en 125 cuentas) y tiene su RFC propio para el recibo.
+    const both = rfcLines({ rfc: LIDER, rfcOwner: 'other', payrollRfc: PERSONA, rfcSharedCount: 125, payrollRfcSharedCount: 0 });
+    expect(both).toEqual([
+      { kind: 'nomina', value: PERSONA, shared: 0 },
+      { kind: 'ficha', value: LIDER, shared: 125, owner: 'other' },
+    ]);
+    expect(both.map((l) => rfcLineCaption(l, both))).toEqual(['RFC propio', 'Se le factura a']);
+    expect(isBilledToOther(both[1])).toBe(true);
+    expect(rfcSharedTitle(both[1])).toBe(
+      'Las compras de esta cuenta se facturan a este RFC, que no es el del distribuidor. También está en otras 125 cuentas. Tócalo para verlas juntas.',
+    );
+    expect(lacksOwnRfc({ rfc: LIDER, rfcOwner: 'other', payrollRfc: PERSONA })).toBe(false);
+
+    // Se le factura a otra persona y no hay RFC propio: Tesorería no puede timbrarle.
+    const only = rfcLines({ rfc: LIDER, rfcOwner: 'other', payrollRfc: null, rfcSharedCount: 1 });
+    expect(only.map((l) => rfcLineCaption(l, only))).toEqual(['Se le factura a']);
+    expect(lacksOwnRfc({ rfc: LIDER, rfcOwner: 'other', payrollRfc: null })).toBe(true);
+    expect(rfcSharedTitle(only[0])).toMatch(/También está en otra cuenta\./);
+  });
+
+  it('si el RFC de la ficha es suyo o no se sabe, se ve como siempre', () => {
+    const own = rfcLines({ rfc: PERSONA, rfcOwner: 'own', rfcSharedCount: 2 });
+    expect(own).toEqual([{ kind: 'ficha', value: PERSONA, shared: 2, owner: 'own' }]);
+    expect(rfcLineCaption(own[0], own)).toBeNull();
+    expect(isBilledToOther(own[0])).toBe(false);
+    expect(lacksOwnRfc({ rfc: PERSONA, rfcOwner: 'own' })).toBe(false);
+
+    const unknown = rfcLines({ rfc: LIDER, rfcOwner: 'unknown', payrollRfc: PERSONA });
+    expect(unknown.map((l) => l.kind)).toEqual(['ficha', 'nomina']);
+    expect(unknown.map((l) => rfcLineCaption(l, unknown))).toEqual([null, 'Nómina']);
+    expect(lacksOwnRfc({ rfc: LIDER, rfcOwner: 'unknown' })).toBe(false);
+
+    // Servidor anterior (no dice de quién es): igual que antes.
+    const old = rfcLines({ rfc: LIDER, payrollRfc: PERSONA });
+    expect(old.map((l) => rfcLineCaption(l, old))).toEqual([null, 'Nómina']);
+    expect(rfcSharedTitle({ kind: 'ficha', value: LIDER, shared: 3 })).toBe(
+      'Este RFC también está en otras 3 cuentas. Tócalo para verlas juntas.',
+    );
   });
 
   it('la señal dice en cuántas cuentas más está', () => {

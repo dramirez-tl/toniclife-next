@@ -66,6 +66,12 @@ export interface Customer {
 
   // Datos fiscales
   rfc: string | null;
+  /**
+   * Solo en la lista con `includeRfc`: de quién es el RFC de la ficha (el de facturación).
+   * own = del titular; other = de otra persona (a quien se le facturan sus compras);
+   * unknown = no hay con qué comprobarlo. Ausente en servidores anteriores.
+   */
+  rfcOwner?: 'own' | 'other' | 'unknown' | null;
   /** Solo en la lista con `includeRfc`: el RFC de nómina cuando es otro que el de la ficha. */
   payrollRfc?: string | null;
   /** Solo en la lista con `includeRfc`: en cuántas OTRAS cuentas vigentes está el RFC de la ficha. */
