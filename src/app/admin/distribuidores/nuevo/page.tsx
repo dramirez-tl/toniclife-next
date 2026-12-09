@@ -177,9 +177,15 @@ function NuevoDistribuidorContent() {
     setSponsor(null);
     set('sponsorId', '');
     try {
-      const result = await dispatch(fetchCustomerByReferralCode(code)).unwrap();
+      // El API responde 200 sin datos cuando el código no existe (no un 404).
+      const result = (await dispatch(fetchCustomerByReferralCode(code)).unwrap()) as Customer | null;
+      const sponsorId = result?.id;
+      if (!result || !sponsorId) {
+        setSponsorError('No se encontró un distribuidor con ese código.');
+        return;
+      }
       setSponsor(result);
-      setForm((prev) => ({ ...prev, sponsorId: result.id, withoutSponsor: false }));
+      setForm((prev) => ({ ...prev, sponsorId, withoutSponsor: false }));
     } catch {
       setSponsorError('No se encontró un distribuidor con ese código.');
     } finally {
