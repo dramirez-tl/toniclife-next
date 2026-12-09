@@ -14,6 +14,7 @@ import type {
   UpdateWorkScheduleDto,
   AttendanceQuery,
   AttendanceDayQuery,
+  AttendanceOverviewQuery,
   ManualAttendanceInput,
   CorrectAttendanceInput,
   VacationQuery,
@@ -44,6 +45,8 @@ export const hrKeys = {
   attendance: () => [...hrKeys.all, 'attendance'] as const,
   attendanceList: (query: AttendanceQuery) => [...hrKeys.attendance(), 'list', query] as const,
   attendanceDay: (query: AttendanceDayQuery) => [...hrKeys.attendance(), 'day', query] as const,
+  attendanceOverview: (query: AttendanceOverviewQuery) =>
+    [...hrKeys.attendance(), 'overview', query] as const,
   vacations: () => [...hrKeys.all, 'vacations'] as const,
   vacationList: (query: VacationQuery) => [...hrKeys.vacations(), 'list', query] as const,
   vacation: (id: string) => [...hrKeys.vacations(), id] as const,
@@ -372,6 +375,20 @@ export function useAttendanceDay(query: AttendanceDayQuery = {}, enabled = true)
     queryKey: hrKeys.attendanceDay(query),
     queryFn: () => hrApi.getAttendanceDay(query),
     enabled,
+    placeholderData: keepPreviousData,
+    staleTime: 60 * 1000,
+  });
+}
+
+/**
+ * Calendario general del mes (todos los colaboradores). La llave cuelga de
+ * `attendance` para que una captura manual o una corrección también lo refresque.
+ */
+export function useAttendanceOverview(query: AttendanceOverviewQuery) {
+  return useQuery({
+    queryKey: hrKeys.attendanceOverview(query),
+    queryFn: () => hrApi.getAttendanceOverview(query),
+    enabled: !!query.month,
     placeholderData: keepPreviousData,
     staleTime: 60 * 1000,
   });

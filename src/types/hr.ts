@@ -1047,6 +1047,97 @@ export interface AttendanceMonthCalendar {
   summary: AttendanceCalendarSummary;
 }
 
+// --- Calendario GENERAL del mes (pestaña «Calendario» de RRHH › Asistencia) ---
+
+export interface AttendanceOverviewQuery {
+  /** 'YYYY-MM'. */
+  month: string;
+  branchId?: string;
+  /** Número de empleado, número NOI, nombre o departamento. */
+  search?: string;
+}
+
+/** Cuántas personas quedaron en cada estado ese día. */
+export interface AttendanceOverviewDayCounts {
+  /** Con al menos una checada. */
+  attended: number;
+  onTime: number;
+  late: number;
+  incomplete: number;
+  /** Hoy: ya checaron y aún no salen. */
+  inProgress: number;
+  /** Checaron, pero no tienen horario contra el cual calificar. */
+  noSchedule: number;
+  absent: number;
+  /** Hoy: les toca trabajar y aún no checan. */
+  pending: number;
+  vacation: number;
+}
+
+export interface AttendanceOverviewDay {
+  /** 'YYYY-MM-DD'. */
+  date: string;
+  /** 1 = lunes … 7 = domingo. */
+  isoWeekday: number;
+  holidayName: string | null;
+  counts: AttendanceOverviewDayCounts;
+}
+
+/** Un día de una persona, en corto: solo viaja lo que el día sí tiene. */
+export interface AttendanceOverviewCell {
+  status: AttendanceCalendarStatus;
+  noneReason?: AttendanceCalendarNoneReason;
+  /** 'HH:MM' locales. */
+  checkInTime?: string;
+  checkOutTime?: string;
+  lateMinutes?: number;
+}
+
+export interface AttendanceOverviewEmployee {
+  employeeId: string;
+  employeeNumber: string;
+  noiNumber: string | null;
+  employeeName: string | null;
+  branchName: string | null;
+  departmentName: string | null;
+  scheduleCode: string | null;
+  /** Tiene horario y está activo: se le cuentan faltas y descansos. */
+  scheduleActive: boolean;
+  timezone: string | null;
+  /** Desde qué día se le cuentan faltas; null = nunca ha checado. */
+  trackedSince: string | null;
+  summary: AttendanceCalendarSummary;
+  /** Un elemento por día del mes, en orden (índice 0 = día 1). */
+  days: AttendanceOverviewCell[];
+}
+
+/** Totales del mes en días-persona. */
+export interface AttendanceOverviewSummary {
+  employees: number;
+  attended: number;
+  onTime: number;
+  late: number;
+  incomplete: number;
+  absent: number;
+  vacation: number;
+  lateMinutes: number;
+}
+
+export interface AttendanceMonthOverview {
+  branchId: string | null;
+  /** 'YYYY-MM'. */
+  month: string;
+  from: string;
+  to: string;
+  /** Hoy según el servidor (hora Centro). */
+  today: string;
+  days: AttendanceOverviewDay[];
+  employees: AttendanceOverviewEmployee[];
+  summary: AttendanceOverviewSummary;
+  /** Activos que no aparecen: sin horario asignado y sin checadas en el mes. */
+  withoutSchedule: number;
+}
+
 /** Captura manual de RRHH (requiere permiso hr:manage). */
 export interface ManualAttendanceInput {
   employeeId: string;

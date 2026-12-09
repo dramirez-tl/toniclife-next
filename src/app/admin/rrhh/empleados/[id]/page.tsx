@@ -97,12 +97,21 @@ import {
 const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const PHOTO_MAX_MB = 5;
 
+/** Pestañas a las que se puede llegar directo con ?tab= (las demás abren en Datos). */
+const LINKABLE_TABS = ['datos', 'asistencia', 'gafete'] as const;
+
 export default function EmployeeDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ tab?: string | string[] }>;
 }) {
   const { id } = use(params);
+  // Desde el calendario general de Asistencia se llega con ?tab=asistencia.
+  const { tab: requestedTab } = use(searchParams);
+  const initialTab =
+    LINKABLE_TABS.find((t) => t === requestedTab) ?? 'datos';
   const router = useRouter();
 
   const { data: employee, isLoading } = useEmployee(id);
@@ -248,7 +257,7 @@ export default function EmployeeDetailPage({
           </Card>
         )}
 
-        <Tabs defaultValue="datos">
+        <Tabs defaultValue={initialTab}>
           <TabsList className="flex w-full justify-start overflow-x-auto sm:flex-wrap">
             <TabsTrigger value="datos">Datos</TabsTrigger>
             <TabsTrigger value="asistencia">Asistencia</TabsTrigger>
