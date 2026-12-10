@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DEFAULT_ONLINE_AS,
   ONLINE_AS_OPTIONS,
   SALES_BLOCK_LABEL,
   SALES_BLOCK_ROW_LABEL,
@@ -13,33 +14,34 @@ import {
 } from './online-store';
 
 describe('interruptor de los pedidos en línea', () => {
-  it('ofrece la tienda aparte (lo normal) y dentro de cada sucursal, en ese orden', () => {
+  it('ofrece dentro de cada sucursal (lo normal) y la tienda aparte, en ese orden', () => {
+    expect(DEFAULT_ONLINE_AS).toBe('branch');
     expect(ONLINE_AS_OPTIONS.map((o) => [o.value, o.label])).toEqual([
-      ['store', 'Como tienda aparte'],
       ['branch', 'Dentro de cada sucursal'],
+      ['store', 'Como tienda aparte'],
     ]);
   });
 
-  it('lee lo guardado en la dirección: solo "branch" cambia lo normal', () => {
-    expect(parseOnlineAs(undefined)).toBe('store');
-    expect(parseOnlineAs(null)).toBe('store');
-    expect(parseOnlineAs('')).toBe('store');
-    expect(parseOnlineAs('store')).toBe('store');
-    expect(parseOnlineAs('lo-que-sea')).toBe('store');
+  it('lee lo guardado en la dirección: solo "store" cambia lo normal', () => {
+    expect(parseOnlineAs(undefined)).toBe('branch');
+    expect(parseOnlineAs(null)).toBe('branch');
+    expect(parseOnlineAs('')).toBe('branch');
     expect(parseOnlineAs('branch')).toBe('branch');
-    expect(parseOnlineAs(' BRANCH ')).toBe('branch');
+    expect(parseOnlineAs('lo-que-sea')).toBe('branch');
+    expect(parseOnlineAs('store')).toBe('store');
+    expect(parseOnlineAs(' STORE ')).toBe('store');
   });
 
-  it('al API solo viaja "branch"; con la tienda aparte no viaja nada', () => {
-    expect(onlineAsParam('store')).toBeUndefined();
-    expect(onlineAsParam(undefined)).toBeUndefined();
-    expect(onlineAsParam(null)).toBeUndefined();
+  it('al API siempre viaja lo elegido, para no depender de lo que responde sin el parámetro', () => {
+    expect(onlineAsParam('store')).toBe('store');
     expect(onlineAsParam('branch')).toBe('branch');
+    expect(onlineAsParam(undefined)).toBe('branch');
+    expect(onlineAsParam(null)).toBe('branch');
   });
 
   it('la ayuda dice qué se está viendo', () => {
     expect(onlineAsHint('store')).toContain('Una tienda por país');
-    expect(onlineAsHint('branch')).toContain('Como antes');
+    expect(onlineAsHint('branch')).toContain('igual que en su corte de caja');
   });
 
   it('describe la respuesta por lo que dice el API; el API anterior repartía en cada sucursal', () => {

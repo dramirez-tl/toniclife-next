@@ -26,8 +26,8 @@ export interface SalesByBranchQuery extends SalesReportQuery {
   countries?: string;
   /** Solo CEDIS o solo CEDEAS; sin valor = todas las sucursales. */
   branchKind?: BranchKind;
-  /** Solo `branch` (pedidos en línea dentro de cada sucursal); sin valor = la tienda en línea aparte. */
-  onlineAs?: 'branch';
+  /** `branch` = pedidos en línea dentro de cada sucursal (lo normal); `store` = la tienda en línea aparte. */
+  onlineAs?: 'store' | 'branch';
 }
 
 /** Los tres Excel de Ventas por sucursal: rango + países de la sucursal, "MX,FN" (sin valor = todos). */
@@ -35,8 +35,8 @@ export interface SalesByBranchDownloadQuery extends DateRangeQuery {
   countries?: string;
   /** Solo CEDIS o solo CEDEAS; sin valor = todas las sucursales. */
   branchKind?: BranchKind;
-  /** Solo `branch` (pedidos en línea dentro de cada sucursal); sin valor = la tienda en línea aparte. */
-  onlineAs?: 'branch';
+  /** `branch` = pedidos en línea dentro de cada sucursal (lo normal); `store` = la tienda en línea aparte. */
+  onlineAs?: 'store' | 'branch';
 }
 
 export interface InventoryReportQuery {
