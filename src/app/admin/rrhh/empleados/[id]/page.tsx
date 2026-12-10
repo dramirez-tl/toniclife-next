@@ -35,6 +35,7 @@ import { AssetBarcode } from '@/components/admin/assets/AssetBarcode';
 import { AttendanceCalendar } from '@/components/admin/hr/AttendanceCalendar';
 import { EmployeeAvatar } from '@/components/admin/hr/EmployeeAvatar';
 import { EmployeeFormDialog } from '@/components/admin/hr/EmployeeFormDialog';
+import { VacationsPanel } from '@/components/admin/hr/VacationsPanel';
 import { PhotoCropDialog } from '@/components/admin/hr/PhotoCropDialog';
 import { BADGE_PHOTO_SOURCE_MAX_MB } from '@/lib/badge-photo';
 import {
@@ -56,7 +57,6 @@ import {
   useGenerateBadge,
   useMarkBadgePrinted,
   useUploadEmployeePhoto,
-  useVacations,
 } from '@/hooks/useHR';
 import { useAppSelector } from '@/store/hooks';
 import { selectUserPermissions, selectUserRoles } from '@/store/slices/authSlice';
@@ -80,12 +80,9 @@ import {
   SALARY_TYPE_LABELS,
   SYNC_SOURCE_LABELS,
   TERMINATION_REASON_LABELS,
-  VACATION_STATUS_LABELS,
-  VACATION_STATUS_VARIANTS,
   WORK_DAYS,
   employeeDisplayName,
   type BadgeDelivery,
-  type Vacation,
   type WorkScheduleSummary,
 } from '@/types/hr';
 
@@ -98,7 +95,7 @@ const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const PHOTO_MAX_MB = 5;
 
 /** Pestañas a las que se puede llegar directo con ?tab= (las demás abren en Datos). */
-const LINKABLE_TABS = ['datos', 'asistencia', 'gafete'] as const;
+const LINKABLE_TABS = ['datos', 'asistencia', 'gafete', 'vacaciones'] as const;
 
 export default function EmployeeDetailPage({
   params,
@@ -108,10 +105,10 @@ export default function EmployeeDetailPage({
   searchParams: Promise<{ tab?: string | string[] }>;
 }) {
   const { id } = use(params);
-  // Desde el calendario general de Asistencia se llega con ?tab=asistencia.
+  // Desde el calendario general de Asistencia se llega con ?tab=asistencia y
+  // desde los saldos de vacaciones con ?tab=vacaciones.
   const { tab: requestedTab } = use(searchParams);
-  const initialTab =
-    LINKABLE_TABS.find((t) => t === requestedTab) ?? 'datos';
+  const linkedTab = LINKABLE_TABS.find((t) => t === requestedTab) ?? 'datos';
   const router = useRouter();
 
   const { data: employee, isLoading } = useEmployee(id);
@@ -119,6 +116,8 @@ export default function EmployeeDetailPage({
   const permissions = useAppSelector(selectUserPermissions);
   const roles = useAppSelector(selectUserRoles);
   const canManage = useMemo(() => hasManagePermission(permissions, roles), [permissions, roles]);
+  // «Vacaciones y permisos» solo existe con hr:manage: sin él se abre en Datos.
+  const initialTab = linkedTab === 'vacaciones' && !canManage ? 'datos' : linkedTab;
   // El salario solo lo ve el super administrador: el API ya lo manda en null a
   // los demas (salaryHidden); aqui ademas se pinta borroso.
   const salaryHidden = !roles.includes('super_admin') || employee?.salaryHidden === true;
@@ -263,7 +262,7 @@ export default function EmployeeDetailPage({
             <TabsTrigger value="asistencia">Asistencia</TabsTrigger>
             <TabsTrigger value="gafete">Gafete</TabsTrigger>
             {canManage && <TabsTrigger value="nomina">Nómina</TabsTrigger>}
-            {canManage && <TabsTrigger value="vacaciones">Vacaciones</TabsTrigger>}
+            {canManage && <TabsTrigger value="vacaciones">Vacaciones y permisos</TabsTrigger>}
           </TabsList>
 
           {/* Datos */}
@@ -490,10 +489,18 @@ export default function EmployeeDetailPage({
             </TabsContent>
           )}
 
-          {/* Vacaciones: sin hr:manage el API responde 403 para expedientes ajenos */}
+          {/* Vacaciones y permisos: sin hr:manage el API responde 403 para expedientes ajenos */}
           {canManage && (
             <TabsContent value="vacaciones">
-              <VacationsTab employeeId={employee.id} />
+              <Card>
+                <CardContent className="p-4 sm:p-6">
+                  <VacationsPanel
+                    employeeId={employee.id}
+                    employeeName={name}
+                    canManage={canManage}
+                  />
+                </CardContent>
+              </Card>
             </TabsContent>
           )}
         </Tabs>
@@ -1054,76 +1061,6 @@ function BadgeTab({
         </CardContent>
       </Card>
     </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Pestaña: vacaciones
-// ---------------------------------------------------------------------------
-
-function VacationsTab({ employeeId }: { employeeId: string }) {
-  const { data, isLoading } = useVacations({ employeeId, limit: 20 });
-  const rows = data?.data ?? [];
-
-  const columns: DataTableColumn<Vacation>[] = [
-    {
-      key: 'range',
-      header: 'Periodo',
-      render: (v) => (
-        <div>
-          <p className="text-sm font-medium">
-            {formatDateOnly(v.startDate)} — {formatDateOnly(v.endDate)}
-          </p>
-          <p className="text-xs text-muted-foreground">
-            {v.totalBusinessDays ?? v.totalCalendarDays ?? 0} día(s)
-          </p>
-        </div>
-      ),
-    },
-    {
-      key: 'status',
-      header: 'Estado',
-      render: (v) => (
-        <Badge variant={VACATION_STATUS_VARIANTS[v.status] ?? 'secondary'}>
-          {VACATION_STATUS_LABELS[v.status] ?? v.status}
-        </Badge>
-      ),
-    },
-    {
-      key: 'comments',
-      header: 'Motivo',
-      cellClassName: 'text-xs text-muted-foreground',
-      render: (v) => v.requestComments ?? '—',
-    },
-    {
-      key: 'createdAt',
-      header: 'Solicitada',
-      cellClassName: 'text-xs text-muted-foreground',
-      render: (v) => formatDateOnly(v.createdAt),
-    },
-  ];
-
-  return (
-    <Card>
-      <CardContent className="space-y-4 p-6">
-        <p className="text-sm text-muted-foreground">
-          Saldo de vacaciones: <span className="font-medium">sin saldo cargado</span> (los saldos
-          se llevan en Aspel NOI). Aquí se ven las solicitudes registradas en el sistema.
-        </p>
-        <DataTable
-          columns={columns}
-          data={rows}
-          isLoading={isLoading && !data}
-          getRowKey={(v) => v.id}
-          minWidthClassName="min-w-[640px]"
-          emptyState={
-            <div className="py-8 text-center">
-              <p className="text-sm font-medium">Sin solicitudes de vacaciones</p>
-            </div>
-          }
-        />
-      </CardContent>
-    </Card>
   );
 }
 

@@ -1,14 +1,21 @@
 'use client';
 
-// Vacaciones: solicitudes y aprobaciones.
+// Vacaciones: solicitudes, saldos de la plantilla y configuración.
 //
-// La pantalla estaba rota de contrato: el API responde { data, pagination } con
-// la fila CRUDA de vacation_requests (snake_case) y estados en MINÚSCULAS; el
-// front leía .data sobre un arreglo, mandaba 'PENDING' y leía camelCase. El
-// mapeo vive ahora en services/hr.service.ts y aquí solo se pinta.
+// Pedido de Sistemas (9-dic-2026): que RRHH lleve aquí las vacaciones que hoy
+// lleva en papel, con un lugar donde se configura todo. Cuatro pestañas:
+//  - Solicitudes: lo registrado, con su formato para firma y la autorización de
+//    las que quedaron pendientes.
+//  - Saldos: una fila por persona; RRHH confirma una vez el saldo del periodo
+//    vigente (lo que le corresponde y lo ya disfrutado).
+//  - Días por antigüedad: la tabla de la que sale la propuesta de cada saldo.
+//  - Días festivos: los que no se descuentan de las vacaciones.
 //
-// Ojo: POST /hr/vacations crea la solicitud SIEMPRE para el usuario de la
-// sesión (así está el API), por eso el botón dice "Solicitar mis vacaciones".
+// Las vacaciones de UNA persona se registran desde su expediente (pestaña
+// «Vacaciones y permisos»): ahí están su saldo y su horario a la vista.
+//
+// La lista de solicitudes sigue leyendo GET /hr/vacations, que responde la fila
+// CRUDA de vacation_requests (snake_case); el mapeo vive en hr.service.ts.
 
 import { Suspense, useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -19,6 +26,7 @@ import {
   CheckCircleIcon,
   ExclamationTriangleIcon,
   PlusIcon,
+  PrinterIcon,
   XCircleIcon,
 } from '@heroicons/react/24/outline';
 import { Loader2 } from 'lucide-react';
@@ -28,6 +36,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import {
   Dialog,
@@ -40,16 +49,21 @@ import {
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { DataTablePagination } from '@/components/ui/DataTable';
 import { useQueryFilters } from '@/hooks/useQueryFilters';
-import {
-  useApproveVacation,
-  useCreateVacation,
-  useRejectVacation,
-  useVacations,
-} from '@/hooks/useHR';
+import { useApproveVacation, useCreateVacation, useVacations } from '@/hooks/useHR';
 import { useAppSelector } from '@/store/hooks';
 import { selectUserPermissions, selectUserRoles } from '@/store/slices/authSlice';
 import { csvDateStamp, exportToCsv } from '@/lib/csv-export';
 import { EmployeeAvatar } from '@/components/admin/hr/EmployeeAvatar';
+import {
+  VacationFormDialog,
+  VacationReasonDialog,
+  type VacationReasonTarget,
+} from '@/components/admin/hr/VacationDialogs';
+import {
+  HolidaysTab,
+  VacationBalancesTab,
+  VacationRulesTab,
+} from '@/components/admin/hr/VacationSettings';
 import { apiErrorMessage, csvSafe, formatDateOnly, hasManagePermission } from '../hr-utils';
 import {
   VACATION_STATUS_LABELS,
@@ -59,11 +73,14 @@ import {
 } from '@/types/hr';
 
 const STATUS_FILTERS: { value: VacationStatus; label: string }[] = [
-  { value: 'pending', label: 'Pendientes' },
-  { value: 'approved', label: 'Aprobadas' },
+  { value: 'pending', label: 'Pendientes de firma' },
+  { value: 'approved', label: 'Autorizadas' },
   { value: 'rejected', label: 'Rechazadas' },
   { value: 'cancelled', label: 'Canceladas' },
 ];
+
+const TABS = ['solicitudes', 'saldos', 'antiguedad', 'festivos'] as const;
+type TabKey = (typeof TABS)[number];
 
 function isVacationStatus(v: string): v is VacationStatus {
   return STATUS_FILTERS.some((s) => s.value === v) || v === 'draft';
@@ -89,22 +106,112 @@ function PageSkeleton() {
 
 function VacacionesContent() {
   const { get, getNumber, setParams } = useQueryFilters({
+    tab: 'solicitudes',
     status: 'all',
     page: '1',
     limit: '20',
   });
 
-  const filterStatus = get('status');
-  const page = getNumber('page') || 1;
-  const limit = getNumber('limit') || 20;
-
-  const [search, setSearch] = useState('');
-  const [createOpen, setCreateOpen] = useState(false);
-  const [rejecting, setRejecting] = useState<Vacation | null>(null);
-
   const permissions = useAppSelector(selectUserPermissions);
   const roles = useAppSelector(selectUserRoles);
   const canManage = useMemo(() => hasManagePermission(permissions, roles), [permissions, roles]);
+
+  const requestedTab = get('tab');
+  // «Saldos» pide hr:manage: sin él se cae a Solicitudes.
+  const tab: TabKey =
+    TABS.find((t) => t === requestedTab && (t !== 'saldos' || canManage)) ?? 'solicitudes';
+
+  const [createOpen, setCreateOpen] = useState(false);
+
+  return (
+    <div className="px-4 py-6 sm:px-6 lg:px-8">
+      {/* Encabezado */}
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">Vacaciones</h1>
+          <p className="text-gray-600">Solicitudes, saldos por persona y configuración.</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/admin/rrhh">
+            <Button variant="secondary">Volver a RRHH</Button>
+          </Link>
+          <Button variant="outline" onClick={() => setCreateOpen(true)}>
+            <PlusIcon className="mr-2 h-4 w-4" />
+            Solicitar mis vacaciones
+          </Button>
+        </div>
+      </div>
+
+      <Tabs value={tab} onValueChange={(value) => setParams({ tab: value, status: null })}>
+        <TabsList className="flex w-full justify-start overflow-x-auto sm:flex-wrap">
+          <TabsTrigger value="solicitudes">Solicitudes</TabsTrigger>
+          {canManage && <TabsTrigger value="saldos">Saldos</TabsTrigger>}
+          <TabsTrigger value="antiguedad">Días por antigüedad</TabsTrigger>
+          <TabsTrigger value="festivos">Días festivos</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="solicitudes">
+          <RequestsTab
+            canManage={canManage}
+            filterStatus={get('status')}
+            page={getNumber('page') || 1}
+            limit={getNumber('limit') || 20}
+            setParams={setParams}
+          />
+        </TabsContent>
+
+        {canManage && (
+          <TabsContent value="saldos">
+            <Card>
+              <CardContent className="p-4 sm:p-6">
+                <VacationBalancesTab />
+              </CardContent>
+            </Card>
+          </TabsContent>
+        )}
+
+        <TabsContent value="antiguedad">
+          <Card>
+            <CardContent className="p-4 sm:p-6">
+              <VacationRulesTab canManage={canManage} />
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="festivos">
+          <Card>
+            <CardContent className="p-4 sm:p-6">
+              <HolidaysTab canManage={canManage} />
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+
+      {createOpen && <NuevaSolicitudDialog onOpenChange={setCreateOpen} />}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Solicitudes
+// ---------------------------------------------------------------------------
+
+function RequestsTab({
+  canManage,
+  filterStatus,
+  page,
+  limit,
+  setParams,
+}: {
+  canManage: boolean;
+  filterStatus: string;
+  page: number;
+  limit: number;
+  setParams: (updates: Record<string, string | null>) => void;
+}) {
+  const [search, setSearch] = useState('');
+  const [printId, setPrintId] = useState<string | null>(null);
+  const [reasonTarget, setReasonTarget] = useState<VacationReasonTarget | null>(null);
 
   const { data, isLoading, isFetching, error } = useVacations({
     status: isVacationStatus(filterStatus) ? filterStatus : undefined,
@@ -134,9 +241,11 @@ function VacacionesContent() {
   const handleApprove = async (v: Vacation) => {
     try {
       await approveVacation.mutateAsync({ id: v.id });
-      toast.success('Solicitud aprobada');
+      toast.success('Solicitud autorizada', {
+        description: 'Los días ya se descontaron del saldo del periodo.',
+      });
     } catch (err) {
-      toast.error(apiErrorMessage(err, 'No se pudo aprobar la solicitud'));
+      toast.error(apiErrorMessage(err, 'No se pudo autorizar la solicitud'));
     }
   };
 
@@ -149,11 +258,11 @@ function VacacionesContent() {
         'Empleado',
         'Inicio',
         'Fin',
-        'Dias habiles',
+        'Dias',
         'Estado',
-        'Motivo',
+        'Observaciones',
         'Motivo de rechazo',
-        'Solicitada',
+        'Registrada',
       ],
       filtered.map((v) => [
         csvSafe(v.requestNumber),
@@ -172,24 +281,7 @@ function VacacionesContent() {
   };
 
   return (
-    <div className="px-4 py-6 sm:px-6 lg:px-8">
-      {/* Encabezado */}
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Vacaciones</h1>
-          <p className="text-gray-600">Solicitudes y aprobaciones del personal.</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Link href="/admin/rrhh">
-            <Button variant="secondary">Volver a RRHH</Button>
-          </Link>
-          <Button onClick={() => setCreateOpen(true)}>
-            <PlusIcon className="mr-2 h-4 w-4" />
-            Solicitar mis vacaciones
-          </Button>
-        </div>
-      </div>
-
+    <>
       {/* Filtros */}
       <Card className="mb-6">
         <CardContent className="flex flex-col gap-3 p-4 sm:p-6 lg:flex-row lg:items-end">
@@ -243,7 +335,8 @@ function VacacionesContent() {
                   <CalendarDaysIcon className="mx-auto mb-3 h-12 w-12 text-muted-foreground/50" />
                   <p className="text-sm font-medium">No se encontraron solicitudes</p>
                   <p className="text-sm text-muted-foreground">
-                    Ajusta el estado o la búsqueda.
+                    Las vacaciones se registran desde el expediente de cada persona, en «Vacaciones
+                    y permisos».
                   </p>
                 </CardContent>
               </Card>
@@ -251,6 +344,7 @@ function VacacionesContent() {
               filtered.map((v) => {
                 const name = v.employeeName ?? 'Empleado';
                 const isPending = v.status === 'pending';
+                const days = v.totalBusinessDays ?? v.totalCalendarDays ?? 0;
                 return (
                   <Card
                     key={v.id}
@@ -261,7 +355,12 @@ function VacacionesContent() {
                         <EmployeeAvatar name={name} size={44} />
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="font-semibold text-gray-900">{name}</h3>
+                            <Link
+                              href={`/admin/rrhh/empleados/${v.employeeId}?tab=vacaciones`}
+                              className="font-semibold text-gray-900 underline-offset-2 hover:underline"
+                            >
+                              {name}
+                            </Link>
                             {v.employeeNumber ? (
                               <span className="font-mono text-xs text-muted-foreground">
                                 {v.employeeNumber}
@@ -277,12 +376,13 @@ function VacacionesContent() {
                             <CalendarDaysIcon className="mr-1 inline h-4 w-4 text-muted-foreground" />
                             {formatDateOnly(v.startDate)} — {formatDateOnly(v.endDate)}
                             <span className="ml-2 font-semibold text-[#3E667D]">
-                              {v.totalBusinessDays ?? v.totalCalendarDays ?? 0} día(s)
+                              {days} {Number(days) === 1 ? 'día' : 'días'}
                             </span>
                           </p>
                           {v.requestComments ? (
                             <p className="mt-1 text-sm text-muted-foreground">
-                              <span className="font-medium">Motivo:</span> {v.requestComments}
+                              <span className="font-medium">Observaciones:</span>{' '}
+                              {v.requestComments}
                             </p>
                           ) : null}
                           {v.status === 'rejected' && v.rejectionReason ? (
@@ -291,9 +391,15 @@ function VacacionesContent() {
                               {v.rejectionReason}
                             </p>
                           ) : null}
+                          {v.status === 'cancelled' && v.cancellationReason ? (
+                            <p className="mt-1 text-sm text-muted-foreground">
+                              <span className="font-medium">Motivo de la cancelación:</span>{' '}
+                              {v.cancellationReason}
+                            </p>
+                          ) : null}
                           <p className="mt-2 text-xs text-muted-foreground">
-                            Solicitada el {formatDateOnly(v.createdAt)}
-                            {v.approvedAt ? ` · Aprobada el ${formatDateOnly(v.approvedAt)}` : ''}
+                            Registrada el {formatDateOnly(v.createdAt)}
+                            {v.approvedAt ? ` · Autorizada el ${formatDateOnly(v.approvedAt)}` : ''}
                             {v.rejectedAt ? ` · Rechazada el ${formatDateOnly(v.rejectedAt)}` : ''}
                           </p>
                         </div>
@@ -301,30 +407,48 @@ function VacacionesContent() {
 
                       <div className="flex flex-col items-end gap-3">
                         <Badge variant={VACATION_STATUS_VARIANTS[v.status] ?? 'secondary'}>
-                          {VACATION_STATUS_LABELS[v.status] ?? v.status}
+                          {isPending
+                            ? 'Pendiente de firma'
+                            : v.status === 'approved'
+                              ? 'Autorizada'
+                              : (VACATION_STATUS_LABELS[v.status] ?? v.status)}
                         </Badge>
-                        {isPending && canManage && (
-                          <div className="flex gap-2">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="text-red-600 hover:bg-red-50"
-                              onClick={() => setRejecting(v)}
-                              disabled={isProcessing}
-                            >
-                              <XCircleIcon className="mr-1 h-4 w-4" />
-                              Rechazar
-                            </Button>
-                            <Button
-                              size="sm"
-                              onClick={() => void handleApprove(v)}
-                              disabled={isProcessing}
-                            >
-                              <CheckCircleIcon className="mr-1 h-4 w-4" />
-                              Aprobar
-                            </Button>
-                          </div>
-                        )}
+                        <div className="flex flex-wrap justify-end gap-2">
+                          <Button variant="outline" size="sm" onClick={() => setPrintId(v.id)}>
+                            <PrinterIcon className="mr-1 h-4 w-4" />
+                            Formato
+                          </Button>
+                          {isPending && canManage && (
+                            <>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="text-red-600 hover:bg-red-50"
+                                onClick={() =>
+                                  setReasonTarget({
+                                    id: v.id,
+                                    mode: 'reject',
+                                    number: v.requestNumber,
+                                    description: `${name} · ${formatDateOnly(v.startDate)} — ${formatDateOnly(v.endDate)}`,
+                                    approved: false,
+                                  })
+                                }
+                                disabled={isProcessing}
+                              >
+                                <XCircleIcon className="mr-1 h-4 w-4" />
+                                Rechazar
+                              </Button>
+                              <Button
+                                size="sm"
+                                onClick={() => void handleApprove(v)}
+                                disabled={isProcessing}
+                              >
+                                <CheckCircleIcon className="mr-1 h-4 w-4" />
+                                Autorizar
+                              </Button>
+                            </>
+                          )}
+                        </div>
                       </div>
                     </CardContent>
                   </Card>
@@ -349,69 +473,9 @@ function VacacionesContent() {
         </>
       )}
 
-      {createOpen && <NuevaSolicitudDialog onOpenChange={setCreateOpen} />}
-      {rejecting && (
-        <RechazoDialog vacation={rejecting} onClose={() => setRejecting(null)} />
-      )}
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Rechazo (con motivo)
-// ---------------------------------------------------------------------------
-
-function RechazoDialog({ vacation, onClose }: { vacation: Vacation; onClose: () => void }) {
-  const [reason, setReason] = useState('');
-  const rejectVacation = useRejectVacation();
-
-  const submit = async () => {
-    if (!reason.trim()) {
-      toast.error('Escribe el motivo del rechazo');
-      return;
-    }
-    try {
-      await rejectVacation.mutateAsync({ id: vacation.id, reason: reason.trim() });
-      toast.success('Solicitud rechazada');
-      onClose();
-    } catch (err) {
-      toast.error(apiErrorMessage(err, 'No se pudo rechazar la solicitud'));
-    }
-  };
-
-  return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Rechazar solicitud</DialogTitle>
-          <DialogDescription>
-            El motivo queda guardado y se le muestra a {vacation.employeeName ?? 'la persona'}.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="grid gap-2">
-          <Label>Motivo del rechazo</Label>
-          <Textarea
-            rows={3}
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            placeholder="Por ejemplo: traslape con otro compañero en la misma sucursal"
-          />
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={rejectVacation.isPending}>
-            Cancelar
-          </Button>
-          <Button
-            variant="destructive"
-            onClick={() => void submit()}
-            disabled={rejectVacation.isPending}
-          >
-            {rejectVacation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Rechazar
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      <VacationFormDialog requestId={printId} onClose={() => setPrintId(null)} />
+      <VacationReasonDialog target={reasonTarget} onClose={() => setReasonTarget(null)} />
+    </>
   );
 }
 
@@ -425,21 +489,15 @@ function NuevaSolicitudDialog({ onOpenChange }: { onOpenChange: (open: boolean) 
   const [comments, setComments] = useState('');
   const createVacation = useCreateVacation();
 
-  const days = useMemo(() => {
-    if (!startDate || !endDate) return 0;
-    const start = new Date(`${startDate}T00:00:00`);
-    const end = new Date(`${endDate}T00:00:00`);
-    const diff = Math.ceil((end.getTime() - start.getTime()) / 86400000) + 1;
-    return diff > 0 ? diff : 0;
-  }, [startDate, endDate]);
+  const validRange = !!startDate && !!endDate && endDate >= startDate;
 
   const submit = async () => {
     if (!startDate || !endDate) {
       toast.error('Las fechas de inicio y fin son obligatorias');
       return;
     }
-    if (days <= 0) {
-      toast.error('La fecha de fin debe ser posterior a la de inicio');
+    if (!validRange) {
+      toast.error('La fecha de fin no puede ser anterior a la de inicio');
       return;
     }
     try {
@@ -448,7 +506,9 @@ function NuevaSolicitudDialog({ onOpenChange }: { onOpenChange: (open: boolean) 
         endDate,
         comments: comments.trim() || undefined,
       });
-      toast.success('Solicitud enviada');
+      toast.success('Solicitud enviada', {
+        description: 'Queda pendiente hasta que RRHH la autorice.',
+      });
       onOpenChange(false);
     } catch (err) {
       toast.error(apiErrorMessage(err, 'No se pudo crear la solicitud'));
@@ -461,7 +521,8 @@ function NuevaSolicitudDialog({ onOpenChange }: { onOpenChange: (open: boolean) 
         <DialogHeader>
           <DialogTitle>Solicitar mis vacaciones</DialogTitle>
           <DialogDescription>
-            La solicitud se registra a nombre del usuario con el que iniciaste sesión.
+            La solicitud se registra a nombre del usuario con el que iniciaste sesión y queda
+            pendiente hasta que RRHH la autorice.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
@@ -484,13 +545,14 @@ function NuevaSolicitudDialog({ onOpenChange }: { onOpenChange: (open: boolean) 
               />
             </div>
           </div>
-          {days > 0 && (
+          {validRange && (
             <p className="rounded-lg border border-border bg-muted/40 p-3 text-sm">
-              {days} día(s) naturales solicitados. El API calcula los días hábiles.
+              El sistema cuenta los días laborables de tu horario, sin festivos, y los carga a tu
+              periodo con saldo confirmado.
             </p>
           )}
           <div className="grid gap-1.5">
-            <Label>Motivo / notas</Label>
+            <Label>Observaciones</Label>
             <Textarea
               rows={3}
               value={comments}

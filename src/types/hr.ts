@@ -1463,3 +1463,252 @@ export interface CreateLeaveInput {
   reason: string;
   authorizedByName?: string;
 }
+
+// ================================
+// VACACIONES POR PERIODO (mig 233)
+// ================================
+//
+// RRHH lleva las vacaciones como en la «Solicitud y constancia de vacaciones»
+// de papel: por periodo de aniversario («2027-2028» nace en el aniversario de
+// 2027), con un saldo que RRHH confirma. Estos tipos son el contrato de las
+// rutas nuevas (/hr/employees/:id/vacation-*, /hr/vacation-*, /hr/holidays);
+// las rutas anteriores (/hr/vacations) siguen respondiendo la fila cruda.
+
+/** Un renglón de la tabla de antigüedad: de `yearsFrom` a `yearsTo` años tocan `days`. */
+export interface VacationRule {
+  yearsFrom: number;
+  yearsTo: number;
+  days: number;
+}
+
+/** past = ya terminó · current = el vigente · next = aún no nace (adelantadas). */
+export type VacationPeriodStatus = 'past' | 'current' | 'next';
+
+export interface VacationPeriod {
+  /** Año del aniversario en que nace: 2027 = «2027-2028». */
+  periodYear: number;
+  label: string;
+  /** 'YYYY-MM-DD': el aniversario y la víspera del siguiente. */
+  startDate: string;
+  endDate: string;
+  /** Años de servicio que cumple el día que nace el periodo. */
+  yearsOfService: number;
+  status: VacationPeriodStatus;
+  /** Lo que da la tabla de antigüedad. */
+  ruleDays: number;
+  /** false = RRHH aún no confirma el saldo: los números son la propuesta. */
+  stored: boolean;
+  balanceId: string | null;
+  entitledDays: number;
+  additionalDays: number;
+  /** Días disfrutados antes de llevar el periodo en el sistema. */
+  openingUsedDays: number;
+  /** Días de las solicitudes aprobadas. */
+  requestDays: number;
+  /** Días de las solicitudes pendientes de firma (aún no descuentan). */
+  pendingRequestDays: number;
+  usedDays: number;
+  availableDays: number;
+  notes: string | null;
+}
+
+/** Una solicitud de vacaciones como la responden las rutas nuevas. */
+export interface VacationRequest {
+  id: string;
+  /** Folio VAC-AAAA-NNNNNN. */
+  number: string | null;
+  employeeId: string;
+  employeeNumber: string | null;
+  noiNumber: string | null;
+  employeeName: string | null;
+  departmentName: string | null;
+  balanceId: string | null;
+  periodYear: number | null;
+  periodLabel: string | null;
+  startDate: string;
+  endDate: string;
+  /** Días que se descuentan del saldo. */
+  days: number;
+  calendarDays: number;
+  /** Día en que regresa a laborar. */
+  returnDate: string | null;
+  status: VacationStatus;
+  comments: string | null;
+  authorizedByName: string | null;
+  createdAt: string;
+  requestedByName: string | null;
+  approvedAt: string | null;
+  approvedByName: string | null;
+  rejectedAt: string | null;
+  rejectedByName: string | null;
+  rejectionReason: string | null;
+  cancelledAt: string | null;
+  cancelledByName: string | null;
+  cancellationReason: string | null;
+}
+
+export interface VacationEmployeeHeader {
+  id: string;
+  employeeNumber: string | null;
+  noiNumber: string | null;
+  name: string | null;
+  departmentName: string | null;
+  hireDate: string | null;
+  terminationDate: string | null;
+  status: string | null;
+  /** Años cumplidos hoy; null sin fecha de ingreso. */
+  yearsOfService: number | null;
+  /** Días que trabaja según su horario (1 = lunes); null = sin horario activo. */
+  workDays: number[] | null;
+}
+
+export interface VacationSummary {
+  /** false = falta aplicar la migración 233 en el servidor. */
+  ready: boolean;
+  today: string;
+  employee: VacationEmployeeHeader;
+  /** Del más reciente al más antiguo; siempre trae el vigente y el siguiente. */
+  periods: VacationPeriod[];
+  suggestedPeriodYear: number | null;
+  requests: VacationRequest[];
+}
+
+export interface VacationQuote {
+  startDate: string;
+  endDate: string;
+  /** Días que se descuentan (laborables de su horario, sin festivos). */
+  days: number;
+  calendarDays: number;
+  dates: string[];
+  skipped: { date: string; reason: 'rest' | 'holiday'; name: string | null }[];
+  returnDate: string;
+  /** default = sin horario activo: se contó de lunes a sábado. */
+  basis: 'schedule' | 'default';
+  /** true = no hay festivos cargados para el año de esas fechas. */
+  holidaysMissing: boolean;
+  conflict: { code: string; message: string } | null;
+}
+
+export interface SaveVacationBalanceInput {
+  entitledDays: number;
+  additionalDays?: number;
+  openingUsedDays?: number;
+  notes?: string;
+}
+
+export interface RegisterVacationInput {
+  startDate: string;
+  endDate: string;
+  periodYear?: number;
+  /** Solo si RRHH ajusta lo que contó el sistema. */
+  days?: number;
+  returnDate?: string;
+  comments?: string;
+  authorizedByName?: string;
+  /** true (default) = queda autorizada; false = pendiente de firma. */
+  approved?: boolean;
+  /** Solo si el periodo aún no tiene saldo confirmado. */
+  balance?: Partial<SaveVacationBalanceInput>;
+}
+
+/** Todo lo que lleva la «Solicitud y constancia de vacaciones». */
+export interface VacationPrintData {
+  employer: string;
+  request: VacationRequest;
+  employee: {
+    id: string;
+    /** «APELLIDOS NOMBRES», como en el formato. */
+    formName: string | null;
+    name: string | null;
+    number: string | null;
+    hireDate: string | null;
+    departmentName: string | null;
+    jobPositionName: string | null;
+    branchName: string | null;
+    supervisorName: string | null;
+  };
+  period: {
+    label: string;
+    entitledDays: number;
+    additionalDays: number;
+    /** Saldo que queda después de ESTA solicitud. */
+    remainingDays: number;
+  } | null;
+}
+
+export type VacationBalanceFilter = 'all' | 'pending' | 'confirmed' | 'no_hire_date';
+
+export interface VacationBalancesQuery {
+  search?: string;
+  filter?: VacationBalanceFilter;
+  page?: number;
+  limit?: number;
+}
+
+/** Una persona en la tabla de saldos de la plantilla. */
+export interface VacationBalanceRow extends VacationEmployeeHeader {
+  /** El periodo vigente; null en su primer año o sin fecha de ingreso. */
+  current: VacationPeriod | null;
+  next: VacationPeriod | null;
+  storedPeriods: number;
+  /** Días por disfrutar sumando los periodos con saldo confirmado. */
+  availableDays: number;
+}
+
+export interface VacationBalancesResponse {
+  ready: boolean;
+  today: string;
+  totals: {
+    employees: number;
+    withoutHireDate: number;
+    /** Ya cumplieron un año y falta confirmar su saldo vigente. */
+    pendingBalance: number;
+    confirmed: number;
+    firstYear: number;
+  };
+  data: VacationBalanceRow[];
+  pagination: { total: number; page: number; limit: number; pages: number };
+}
+
+export type HolidayType = 'official' | 'company' | 'bridge';
+
+export const HOLIDAY_TYPE_LABELS: Record<HolidayType, string> = {
+  official: 'De ley',
+  company: 'De la empresa',
+  bridge: 'Puente',
+};
+
+export interface Holiday {
+  id: string;
+  /** 'YYYY-MM-DD'. */
+  date: string;
+  name: string;
+  type: HolidayType | string;
+  /** Se repite cada año (no se cambia desde RRHH). */
+  recurring: boolean;
+  active: boolean;
+  /** false en los pasados y en los que se repiten cada año. */
+  editable: boolean;
+}
+
+export interface HolidaysResponse {
+  year: number;
+  today: string;
+  /** Último año con festivos cargados; después de él no se descuenta ninguno. */
+  lastYearLoaded: number | null;
+  firstYearLoaded: number | null;
+  data: Holiday[];
+}
+
+export interface CreateHolidayInput {
+  date: string;
+  name: string;
+  type?: HolidayType;
+}
+
+export interface UpdateHolidayInput {
+  date?: string;
+  name?: string;
+  type?: HolidayType;
+  active?: boolean;
+}
