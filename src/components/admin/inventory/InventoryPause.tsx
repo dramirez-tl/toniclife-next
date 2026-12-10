@@ -13,7 +13,8 @@
 // Operaciones (10-dic-2026): «que solo pause el stock con las ventas, pero que
 // sí puedan hacer movimientos de entradas y salidas y se refleje en su stock».
 // Las entradas y salidas se registran con la sucursal en pausa y mueven el
-// Total; traspasos y conteos siguen detenidos.
+// Total. Ese mismo día confirmaron que también quieren recibir traspasos en
+// pausa; enviar traspasos y los conteos siguen detenidos.
 'use client';
 
 import { useState } from 'react';
@@ -152,7 +153,11 @@ export function InventoryPauseActions({
               Las <strong className="text-foreground">entradas y salidas</strong> sí se pueden registrar: mueven el
               Total en cuanto se aprueban.
             </li>
-            <li>Traspasos y conteos de esta sucursal se detienen hasta liberar.</li>
+            <li>
+              Los <strong className="text-foreground">traspasos que llegan</strong> sí se pueden recibir: entran al
+              Total al recibirlos.
+            </li>
+            <li>Enviar traspasos y los conteos de esta sucursal se detienen hasta liberar.</li>
             <li>Al liberar se descuenta todo lo vendido y queda en el kardex con la fecha de cada venta.</li>
           </ul>
           <div className="mt-4 space-y-1.5">
@@ -377,10 +382,12 @@ function ReleaseDialog({
           {adjusted.length > 0 && (
             <div data-testid="release-adjusted">
               <p className="mb-1.5 text-sm font-medium text-foreground">
-                Entradas y salidas registradas durante la pausa
+                Entradas, salidas y traspasos recibidos durante la pausa
                 {pauseMovementsText(data) ? ` (${pauseMovementsText(data)})` : ''}
               </p>
-              <p className="mb-2 text-xs text-muted-foreground">Ya están en el Total: liberar no las cambia.</p>
+              <p className="mb-2 text-xs text-muted-foreground">
+                Ya están en el Total: liberar no los cambia. «Entró» suma entradas y traspasos recibidos.
+              </p>
               <div className="max-h-56 overflow-y-auto rounded-lg border">
                 <table className="w-full text-sm">
                   <thead className="sticky top-0 bg-muted text-left text-xs uppercase tracking-wide text-muted-foreground">
@@ -416,7 +423,8 @@ function ReleaseDialog({
           )}
           <p className="text-xs text-muted-foreground">
             Las diferencias de la auditoría se pueden registrar como entrada o salida, antes o después de liberar. Los
-            conteos (Inventario › Ajustes) sí esperan a que se libere.
+            traspasos que llegan también se pueden recibir. Enviar traspasos y los conteos (Inventario › Ajustes) sí
+            esperan a que se libere.
           </p>
         </div>
       )}
@@ -444,7 +452,7 @@ export function InventoryPauseBanner({ branchId, timezone }: Pick<PauseProps, 'b
         {movements > 0
           ? `Se aplicaron ${movements} movimiento(s) de inventario de lo vendido durante la pausa.`
           : 'No hubo ventas durante la pausa.'}
-        {lastMoved ? ` Durante la pausa se registraron ${lastMoved}.` : ''}
+        {lastMoved ? ` En la pausa hubo ${lastMoved}.` : ''}
       </p>
     );
   }
@@ -469,14 +477,15 @@ export function InventoryPauseBanner({ branchId, timezone }: Pick<PauseProps, 'b
             <strong>{pauseSoldText(pause)}</strong>.
           </p>
           <p className="mt-0.5 text-sm text-orange-900" data-testid="pause-movements">
-            Las entradas y salidas sí se pueden registrar y mueven el Total al aprobarse
+            Las entradas y salidas sí se pueden registrar y los traspasos que llegan sí se pueden recibir: mueven el
+            Total al momento
             {moved ? (
               <>
                 {' '}
                 (en esta pausa: <strong>{moved}</strong>)
               </>
             ) : null}
-            . Traspasos y conteos de esta sucursal están detenidos.
+            . Enviar traspasos y los conteos de esta sucursal están detenidos.
           </p>
           {pause.note && <p className="mt-1 text-sm text-orange-900">Nota: {pause.note}</p>}
           {pause.long && (

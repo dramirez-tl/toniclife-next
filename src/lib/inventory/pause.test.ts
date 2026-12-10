@@ -100,6 +100,12 @@ describe('textos', () => {
     expect(pauseMovementsText({ entries: 1, exits: 0 })).toBe('1 entrada');
     expect(pauseMovementsText({ entries: 0, exits: 2 })).toBe('2 salidas');
     expect(pauseMovementsText({ entries: 3, exits: 1 })).toBe('3 entradas y 1 salida');
+    // También los traspasos que se reciben con la sucursal en pausa.
+    expect(pauseMovementsText({ transfersIn: 1 })).toBe('1 traspaso recibido');
+    expect(pauseMovementsText({ entries: 1, transfersIn: 2 })).toBe('1 entrada y 2 traspasos recibidos');
+    expect(pauseMovementsText({ entries: 1, exits: 2, transfersIn: 1 })).toBe(
+      '1 entrada, 2 salidas y 1 traspaso recibido',
+    );
     // Sin movimientos, o con un servidor que todavía no los informa, no se dice nada.
     expect(pauseMovementsText({ entries: 0, exits: 0 })).toBeNull();
     expect(pauseMovementsText({})).toBeNull();
@@ -125,7 +131,7 @@ describe('textos', () => {
     expect(releaseWarnings({ shortages: [], drift: [] })).toEqual([]);
   });
 
-  it('aviso cuando el Total no cuadra con las entradas y salidas de la pausa', () => {
+  it('aviso cuando el Total no cuadra con lo registrado en la pausa', () => {
     expect(
       releaseWarnings({
         shortages: [],
@@ -137,7 +143,7 @@ describe('textos', () => {
         ],
       }),
     ).toEqual([
-      '9019 Café: con las entradas y salidas de la pausa debería haber 123 y hay 122; algo más lo movió.',
+      '9019 Café: con lo registrado en la pausa (entradas, salidas y traspasos recibidos) debería haber 123 y hay 122; algo más lo movió.',
       '8001 Té: el Total era 6 al pausar y ahora es 5; algo lo movió durante la pausa.',
     ]);
   });
