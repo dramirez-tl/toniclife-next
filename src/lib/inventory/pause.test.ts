@@ -106,6 +106,11 @@ describe('textos', () => {
     expect(pauseMovementsText({ entries: 1, exits: 2, transfersIn: 1 })).toBe(
       '1 entrada, 2 salidas y 1 traspaso recibido',
     );
+    // Y los que se envían desde la sucursal en pausa.
+    expect(pauseMovementsText({ transfersOut: 2 })).toBe('2 traspasos enviados');
+    expect(pauseMovementsText({ entries: 1, exits: 2, transfersIn: 1, transfersOut: 1 })).toBe(
+      '1 entrada, 2 salidas, 1 traspaso recibido y 1 traspaso enviado',
+    );
     // Sin movimientos, o con un servidor que todavía no los informa, no se dice nada.
     expect(pauseMovementsText({ entries: 0, exits: 0 })).toBeNull();
     expect(pauseMovementsText({})).toBeNull();
@@ -143,7 +148,7 @@ describe('textos', () => {
         ],
       }),
     ).toEqual([
-      '9019 Café: con lo registrado en la pausa (entradas, salidas y traspasos recibidos) debería haber 123 y hay 122; algo más lo movió.',
+      '9019 Café: con lo registrado en la pausa (entradas, salidas y traspasos) debería haber 123 y hay 122; algo más lo movió.',
       '8001 Té: el Total era 6 al pausar y ahora es 5; algo lo movió durante la pausa.',
     ]);
   });
