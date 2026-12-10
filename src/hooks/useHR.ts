@@ -17,6 +17,8 @@ import type {
   AttendanceOverviewQuery,
   ManualAttendanceInput,
   CorrectAttendanceInput,
+  LeaveQuery,
+  CreateLeaveInput,
   VacationQuery,
   CreateVacationDto,
   ReviewVacationDto,
@@ -47,6 +49,10 @@ export const hrKeys = {
   attendanceDay: (query: AttendanceDayQuery) => [...hrKeys.attendance(), 'day', query] as const,
   attendanceOverview: (query: AttendanceOverviewQuery) =>
     [...hrKeys.attendance(), 'overview', query] as const,
+  leaves: () => [...hrKeys.all, 'leaves'] as const,
+  leaveTypes: () => [...hrKeys.leaves(), 'types'] as const,
+  leaveList: (query: LeaveQuery) => [...hrKeys.leaves(), 'list', query] as const,
+  leave: (id: string) => [...hrKeys.leaves(), id] as const,
   vacations: () => [...hrKeys.all, 'vacations'] as const,
   vacationList: (query: VacationQuery) => [...hrKeys.vacations(), 'list', query] as const,
   vacation: (id: string) => [...hrKeys.vacations(), id] as const,
@@ -428,6 +434,73 @@ export function useCorrectAttendance() {
         predicate: (query) => query.queryKey[3] === 'attendance',
       });
     },
+  });
+}
+
+// ================================
+// PERMISOS DE RRHH (mig 232)
+// ================================
+
+/** Catálogo de tipos de permiso: no cambia mientras la página está abierta. */
+export function useLeaveTypes(enabled = true) {
+  return useQuery({
+    queryKey: hrKeys.leaveTypes(),
+    queryFn: () => hrApi.getLeaveTypes(),
+    enabled,
+    staleTime: Infinity,
+  });
+}
+
+export function useLeaves(query: LeaveQuery = {}, enabled = true) {
+  return useQuery({
+    queryKey: hrKeys.leaveList(query),
+    queryFn: () => hrApi.listLeaves(query),
+    enabled,
+    placeholderData: keepPreviousData,
+    staleTime: 30 * 1000,
+  });
+}
+
+export function useLeave(id: string) {
+  return useQuery({
+    queryKey: hrKeys.leave(id),
+    queryFn: () => hrApi.getLeave(id),
+    enabled: !!id,
+  });
+}
+
+/**
+ * Un permiso cambia cómo se califica un día: se refrescan los permisos, el
+ * calendario general (attendance) y el calendario de cualquier expediente
+ * (cuelga de employees(), igual que al corregir una checada).
+ */
+function useInvalidateLeaves() {
+  const queryClient = useQueryClient();
+  return () => {
+    void queryClient.invalidateQueries({ queryKey: hrKeys.leaves() });
+    void queryClient.invalidateQueries({ queryKey: hrKeys.attendance() });
+    void queryClient.invalidateQueries({
+      queryKey: hrKeys.employees(),
+      predicate: (query) => query.queryKey[3] === 'attendance',
+    });
+  };
+}
+
+/** Dar un permiso (hr:manage). Los toasts se disparan en el formulario. */
+export function useCreateLeave() {
+  const invalidate = useInvalidateLeaves();
+  return useMutation({
+    mutationFn: (input: CreateLeaveInput) => hrApi.createLeave(input),
+    onSuccess: invalidate,
+  });
+}
+
+/** Cancelar un permiso (hr:manage). */
+export function useCancelLeave() {
+  const invalidate = useInvalidateLeaves();
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) => hrApi.cancelLeave(id, reason),
+    onSuccess: invalidate,
   });
 }
 

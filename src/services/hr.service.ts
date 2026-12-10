@@ -32,6 +32,11 @@ import type {
   AttendanceOverviewQuery,
   ManualAttendanceInput,
   CorrectAttendanceInput,
+  EmployeeLeave,
+  LeaveListResponse,
+  LeaveQuery,
+  LeaveType,
+  CreateLeaveInput,
   Vacation,
   VacationStatus,
   VacationListResponse,
@@ -413,6 +418,48 @@ class HrService {
         search: query.search || undefined,
       },
     });
+    return data;
+  }
+
+  // ---- Permisos de RRHH sobre la asistencia (mig 232) ----
+
+  /** Catálogo de tipos de permiso (de horario y de día completo). */
+  async getLeaveTypes(): Promise<LeaveType[]> {
+    const { data } = await api.get<LeaveType[]>('/hr/leaves/types');
+    return data;
+  }
+
+  /** Permisos registrados; from/to traen los que TOCAN ese rango. */
+  async listLeaves(query: LeaveQuery = {}): Promise<LeaveListResponse> {
+    const { data } = await api.get<LeaveListResponse>('/hr/leaves', {
+      params: {
+        employeeId: query.employeeId || undefined,
+        from: query.from || undefined,
+        to: query.to || undefined,
+        status: query.status || undefined,
+        scope: query.scope || undefined,
+        search: query.search || undefined,
+        page: query.page,
+        limit: query.limit,
+      },
+    });
+    return data;
+  }
+
+  async getLeave(id: string): Promise<EmployeeLeave> {
+    const { data } = await api.get<EmployeeLeave>(`/hr/leaves/${id}`);
+    return data;
+  }
+
+  /** Da un permiso (hr:manage). Queda autorizado al registrarlo. */
+  async createLeave(input: CreateLeaveInput): Promise<EmployeeLeave> {
+    const { data } = await api.post<EmployeeLeave>('/hr/leaves', input);
+    return data;
+  }
+
+  /** Cancela un permiso (hr:manage): deja de aplicar en el calendario. */
+  async cancelLeave(id: string, reason: string): Promise<EmployeeLeave> {
+    const { data } = await api.patch<EmployeeLeave>(`/hr/leaves/${id}/cancel`, { reason });
     return data;
   }
 

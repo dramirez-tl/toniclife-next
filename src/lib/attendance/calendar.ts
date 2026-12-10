@@ -102,6 +102,7 @@ export type CalendarTone =
   | 'absent'
   | 'open'
   | 'vacation'
+  | 'leave'
   | 'holiday'
   | 'rest'
   | 'pending'
@@ -117,6 +118,7 @@ export const CALENDAR_STATUS_LABELS: Record<AttendanceCalendarStatus, string> = 
   no_schedule: 'Asistió',
   pending: 'Sin checar',
   vacation: 'Vacaciones',
+  leave: 'Permiso',
   holiday: 'Festivo',
   rest: 'Descanso',
   none: '',
@@ -131,6 +133,7 @@ export const CALENDAR_STATUS_TONES: Record<AttendanceCalendarStatus, CalendarTon
   in_progress: 'open',
   pending: 'pending',
   vacation: 'vacation',
+  leave: 'leave',
   holiday: 'holiday',
   rest: 'rest',
   none: 'empty',
@@ -161,6 +164,7 @@ export function dayAriaLabel(day: AttendanceCalendarDay): string {
   const label = dayCellLabel(day);
   if (label) parts.push(label);
   if (day.holidayName && day.status !== 'holiday') parts.push(`Festivo: ${day.holidayName}`);
+  if (day.leave && day.status !== 'leave') parts.push(`con permiso: ${day.leave.typeLabel}`);
   if (day.checkInTime) parts.push(`entrada ${day.checkInTime}`);
   if (day.checkOutTime) parts.push(`salida ${day.checkOutTime}`);
   return parts.join(', ');
@@ -228,7 +232,60 @@ export function dayNotes(day: AttendanceCalendarDay): string[] {
   if (worked && day.workDay === false) {
     notes.push('En su horario este día es de descanso.');
   }
+  // El permiso de día completo ya se explica en su recuadro; aquí solo lo que
+  // podría extrañar al leer el día.
+  if (day.leave?.scope === 'day' && worked) {
+    notes.push('Tenía un permiso de día completo y de todos modos registró checadas.');
+  }
+  if (day.leave?.scope === 'hours' && !worked && day.status !== 'none') {
+    notes.push('Tenía un permiso de horario para este día, pero no registró checadas.');
+  }
   return notes;
+}
+
+/**
+ * Lo que el permiso de ese día dejó sin contar, para el detalle del día:
+ * «Retardo perdonado · 31 min». Vacío si no hay permiso o no perdonó nada.
+ */
+export function dayWaivers(day: AttendanceCalendarDay): DayDeviation[] {
+  const leave = day.leave;
+  if (!leave) return [];
+  const items: DayDeviation[] = [];
+  if (leave.waivedLateMinutes) {
+    items.push({ label: 'Retardo perdonado', value: `${leave.waivedLateMinutes} min` });
+  }
+  if (leave.waivedBreakExcessMinutes) {
+    items.push({
+      label: 'Tiempo fuera perdonado',
+      value: `${leave.waivedBreakExcessMinutes} min`,
+    });
+  }
+  if (leave.waivedEarlyLeaveMinutes) {
+    items.push({
+      label: 'Salida anticipada perdonada',
+      value: `${leave.waivedEarlyLeaveMinutes} min`,
+    });
+  }
+  return items;
+}
+
+/** '08/12/2026' a partir de 'YYYY-MM-DD' (para rangos y folios, sin día de la semana). */
+export function shortDate(date: string): string {
+  const [year, month, day] = date.split('-');
+  return year && month && day ? `${day}/${month}/${year}` : date;
+}
+
+/** El rango de un permiso o de unas vacaciones: un día, o «del … al …». */
+/** El rango de un permiso de varios días ('del … al …'); '' si es de un solo día. */
+export function leaveSpanLabel(leave: { startDate?: string; endDate?: string }): string {
+  if (!leave.startDate || !leave.endDate || leave.startDate === leave.endDate) return '';
+  return dateRangeLabel(leave.startDate, leave.endDate);
+}
+
+export function dateRangeLabel(startDate: string, endDate: string): string {
+  return startDate === endDate
+    ? shortDate(startDate)
+    : `del ${shortDate(startDate)} al ${shortDate(endDate)}`;
 }
 
 export interface DayDeviation {

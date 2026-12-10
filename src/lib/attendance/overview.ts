@@ -31,7 +31,7 @@ export function overviewEmployeeName(employee: {
 // ---------------------------------------------------------------------------
 
 export interface OverviewDayLine {
-  key: 'attended' | 'late' | 'absent' | 'pending' | 'incomplete' | 'vacation';
+  key: 'attended' | 'late' | 'absent' | 'pending' | 'incomplete' | 'vacation' | 'leave';
   tone: CalendarTone;
   count: number;
   /** Ya en singular o plural: 'asistieron', 'retardo', 'faltas'… */
@@ -90,6 +90,10 @@ export function overviewDayLines(day: AttendanceOverviewDay): OverviewDayLine[] 
       label: 'de vacaciones',
     });
   }
+  const leave = counts.leave ?? 0;
+  if (leave > 0) {
+    lines.push({ key: 'leave', tone: 'leave', count: leave, label: 'con permiso' });
+  }
   return lines;
 }
 
@@ -115,7 +119,8 @@ export type OverviewGroupKey =
   | 'in_progress'
   | 'on_time'
   | 'no_schedule'
-  | 'vacation';
+  | 'vacation'
+  | 'leave';
 
 /** De lo que más urge ver a lo que menos. */
 const GROUPS: { status: OverviewGroupKey; one: string; many: string }[] = [
@@ -127,6 +132,7 @@ const GROUPS: { status: OverviewGroupKey; one: string; many: string }[] = [
   { status: 'on_time', one: 'A tiempo', many: 'A tiempo' },
   { status: 'no_schedule', one: 'Asistió (sin horario)', many: 'Asistieron (sin horario)' },
   { status: 'vacation', one: 'De vacaciones', many: 'De vacaciones' },
+  { status: 'leave', one: 'Con permiso', many: 'Con permiso' },
 ];
 
 export interface OverviewDayPerson {
@@ -165,7 +171,9 @@ function personDetail(cell: AttendanceOverviewCell): string {
     case 'on_time':
     case 'no_schedule':
     case 'in_progress':
-      return overviewCellTimes(cell);
+      return [overviewCellTimes(cell), cell.permit ? 'con permiso' : '']
+        .filter(Boolean)
+        .join(' · ');
     default:
       return '';
   }
@@ -227,6 +235,7 @@ export const OVERVIEW_CELL_CODES: Record<AttendanceCalendarStatus, string> = {
   in_progress: 'C',
   pending: '…',
   vacation: 'V',
+  leave: 'P',
   holiday: 'Fe',
   rest: 'D',
   none: '',
@@ -241,6 +250,7 @@ export const OVERVIEW_CODE_LEGEND: { code: string; tone: CalendarTone; label: st
   { code: 'C', tone: 'open', label: 'En curso (hoy)' },
   { code: '…', tone: 'pending', label: 'Sin checar (hoy)' },
   { code: 'V', tone: 'vacation', label: 'Vacaciones' },
+  { code: 'P', tone: 'leave', label: 'Permiso (día completo)' },
   { code: 'Fe', tone: 'holiday', label: 'Festivo' },
   { code: 'D', tone: 'rest', label: 'Descanso' },
 ];
@@ -263,6 +273,7 @@ export function overviewCellTitle(date: string, cell: AttendanceOverviewCell): s
   }
   const times = overviewCellTimes(cell);
   if (times) parts.push(times);
+  if (cell.permit) parts.push('Con permiso de horario');
   return parts.join(' · ');
 }
 

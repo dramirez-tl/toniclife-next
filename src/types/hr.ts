@@ -952,9 +952,29 @@ export type AttendanceCalendarStatus =
   | 'in_progress'
   | 'pending'
   | 'vacation'
+  | 'leave'
   | 'holiday'
   | 'rest'
   | 'none';
+
+/** El permiso de RRHH que aplica a un día del calendario (mig 232). */
+export interface AttendanceCalendarDayLeave {
+  id: string;
+  /** Folio PER-AAAA-NNNNNN. */
+  number: string | null;
+  type: string;
+  typeLabel: string;
+  scope: LeaveScope;
+  /** Primer y último día del permiso ('YYYY-MM-DD'); iguales si es de un día. */
+  startDate?: string;
+  endDate?: string;
+  withPay: boolean;
+  reason: string | null;
+  /** Minutos reales que el permiso dejó sin contar ese día; null = nada que perdonar. */
+  waivedLateMinutes: number | null;
+  waivedEarlyLeaveMinutes: number | null;
+  waivedBreakExcessMinutes: number | null;
+}
 
 /**
  * Por qué un día no se califica: aún no llega, está fuera de su relación
@@ -980,6 +1000,8 @@ export interface AttendanceCalendarDay {
   holidayName: string | null;
   onVacation: boolean;
   vacationRequestNumber: string | null;
+  /** Permiso de RRHH de ese día (de horario o de día completo). */
+  leave?: AttendanceCalendarDayLeave | null;
   eventsCount: number;
   /** Sucursal donde cerró el día. */
   branchName: string | null;
@@ -1013,6 +1035,10 @@ export interface AttendanceCalendarSummary {
   absent: number;
   /** Días de vacaciones aprobadas en el mes. */
   vacation: number;
+  /** Días de permiso de día completo en el mes. */
+  leave?: number;
+  /** Días que asistió con un permiso de horario. */
+  permits?: number;
   /** Minutos de retardo del mes (ya descontada la tolerancia). */
   lateMinutes: number;
 }
@@ -1072,6 +1098,8 @@ export interface AttendanceOverviewDayCounts {
   /** Hoy: les toca trabajar y aún no checan. */
   pending: number;
   vacation: number;
+  /** Con permiso de día completo. */
+  leave?: number;
 }
 
 export interface AttendanceOverviewDay {
@@ -1091,6 +1119,8 @@ export interface AttendanceOverviewCell {
   checkInTime?: string;
   checkOutTime?: string;
   lateMinutes?: number;
+  /** true = asistió con un permiso de horario de RRHH. */
+  permit?: boolean;
 }
 
 export interface AttendanceOverviewEmployee {
@@ -1120,6 +1150,10 @@ export interface AttendanceOverviewSummary {
   incomplete: number;
   absent: number;
   vacation: number;
+  /** Días de permiso de día completo. */
+  leave?: number;
+  /** Días con asistencia y permiso de horario. */
+  permits?: number;
   lateMinutes: number;
 }
 
@@ -1343,4 +1377,89 @@ export interface ExpenseItemDto {
 export interface ReviewExpenseDto {
   notes?: string;
   rejectionReason?: string;
+}
+
+// ================================
+// PERMISOS DE RRHH (mig 232)
+// ================================
+
+/** hours = ajuste del horario de un día (la persona asiste); day = día(s) completos. */
+export type LeaveScope = 'day' | 'hours';
+export type LeaveStatus = 'approved' | 'cancelled';
+
+/** Un tipo del catálogo (GET /hr/leaves/types). */
+export interface LeaveType {
+  code: string;
+  scope: LeaveScope;
+  label: string;
+  description: string;
+  /** Con goce de sueldo por omisión. */
+  withPay: boolean;
+  waiveLate: boolean;
+  waiveEarlyLeave: boolean;
+  waiveBreak: boolean;
+  /** true = quien captura elige qué se deja de contar. */
+  customEffects: boolean;
+}
+
+export interface EmployeeLeave {
+  id: string;
+  /** Folio PER-AAAA-NNNNNN. */
+  number: string;
+  employeeId: string;
+  employeeNumber: string;
+  noiNumber: string | null;
+  employeeName: string | null;
+  departmentName: string | null;
+  type: string;
+  typeLabel: string;
+  scope: LeaveScope;
+  /** 'YYYY-MM-DD'. */
+  startDate: string;
+  endDate: string;
+  /** Días naturales. */
+  days: number;
+  withPay: boolean;
+  waiveLate: boolean;
+  waiveEarlyLeave: boolean;
+  waiveBreak: boolean;
+  reason: string;
+  authorizedByName: string | null;
+  status: LeaveStatus;
+  createdAt: string;
+  createdByName: string | null;
+  cancelledAt: string | null;
+  cancelledByName: string | null;
+  cancellationReason: string | null;
+}
+
+export interface LeaveListResponse {
+  /** false = falta aplicar la migración 232 en el servidor. */
+  ready: boolean;
+  data: EmployeeLeave[];
+  pagination: { total: number; page: number; limit: number; pages: number };
+}
+
+export interface LeaveQuery {
+  employeeId?: string;
+  from?: string;
+  to?: string;
+  status?: LeaveStatus;
+  scope?: LeaveScope;
+  search?: string;
+  page?: number;
+  limit?: number;
+}
+
+export interface CreateLeaveInput {
+  employeeId: string;
+  type: string;
+  startDate: string;
+  endDate?: string;
+  withPay?: boolean;
+  waiveLate?: boolean;
+  waiveEarlyLeave?: boolean;
+  waiveBreak?: boolean;
+  reason: string;
+  authorizedByName?: string;
 }
