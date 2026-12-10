@@ -1,6 +1,10 @@
 // Pausa de inventario para auditoría (Operaciones, 8-dic-2026). Lógica pura de
 // la pantalla Inventario › Existencias: textos, permisos y las dos columnas
 // nuevas («Vendido en la pausa» y «Debe haber en anaquel»).
+//
+// 10-dic-2026: la pausa solo detiene lo que descuenta la caja. Las entradas y
+// salidas de Inventario sí se registran y mueven el Total; aquí están los
+// textos que las cuentan y el aviso cuando el Total no cuadra con ellas.
 
 import type {
   InventoryPauseInfo,
@@ -56,7 +60,7 @@ export function netSold(pending?: { sold: number; returned: number }): number {
   return Math.round((pending.sold - pending.returned) * 100) / 100;
 }
 
-/** Lo que debe haber físicamente: Total congelado − vendido + devuelto. */
+/** Lo que debe haber físicamente: Total − vendido en la pausa + devuelto. */
 export function shelfExpected(onHand: number, pending?: { sold: number; returned: number }): number {
   return Math.round((onHand - netSold(pending)) * 100) / 100;
 }
@@ -77,12 +81,30 @@ export function pauseSoldText(
   return parts.join(' y ');
 }
 
+/**
+ * «1 entrada y 2 salidas» registradas durante la pausa. null si no hubo (o si
+ * el servidor todavía no las informa).
+ */
+export function pauseMovementsText(
+  counts: { entries?: unknown; exits?: unknown } | null | undefined,
+): string | null {
+  const entries = Math.max(0, Math.trunc(Number(counts?.entries) || 0));
+  const exits = Math.max(0, Math.trunc(Number(counts?.exits) || 0));
+  const parts: string[] = [];
+  if (entries > 0) parts.push(plural(entries, 'entrada', 'entradas'));
+  if (exits > 0) parts.push(plural(exits, 'salida', 'salidas'));
+  return parts.length ? parts.join(' y ') : null;
+}
+
 export function pauseSaleKindLabel(row: Pick<PauseSaleRow, 'kind' | 'sourceType'>): string {
   if (row.kind === 'return') return 'Devolución (venta cancelada)';
   return row.sourceType === 'order' ? 'Pedido en línea entregado en mostrador' : 'Venta de caja';
 }
 
-/** Avisos antes de liberar: faltantes y productos cuyo Total cambió en la pausa. */
+/**
+ * Avisos antes de liberar: faltantes y productos cuyo Total no cuadra con lo
+ * registrado. Lo que movieron las entradas y salidas de la pausa NO es aviso.
+ */
 export function releaseWarnings(preview: Pick<ReleasePreview, 'shortages' | 'drift'>): string[] {
   const out: string[] = [];
   for (const s of preview.shortages) {
@@ -93,8 +115,11 @@ export function releaseWarnings(preview: Pick<ReleasePreview, 'shortages' | 'dri
     );
   }
   for (const d of preview.drift) {
+    const product = `${d.code ?? 'Producto'}${d.name ? ` ${d.name}` : ''}`;
     out.push(
-      `${d.code ?? 'Producto'}${d.name ? ` ${d.name}` : ''}: el Total era ${fmt(d.atPause)} al pausar y ahora es ${fmt(d.now)}; algo lo movió durante la pausa.`,
+      typeof d.expected === 'number' && d.expected !== d.atPause
+        ? `${product}: con las entradas y salidas de la pausa debería haber ${fmt(d.expected)} y hay ${fmt(d.now)}; algo más lo movió.`
+        : `${product}: el Total era ${fmt(d.atPause)} al pausar y ahora es ${fmt(d.now)}; algo lo movió durante la pausa.`,
     );
   }
   return out;
@@ -105,7 +130,7 @@ export function releaseSummaryText(
   preview: Pick<ReleasePreview, 'sales' | 'returns' | 'unitsOut' | 'unitsIn'>,
 ): string {
   if (preview.sales === 0 && preview.returns === 0) {
-    return 'No hubo ventas durante la pausa: las existencias quedan igual.';
+    return 'No hubo ventas durante la pausa: al liberar no se descuenta nada.';
   }
   const verb = (n: number): string => (n === 1 ? 'Se va' : 'Se van');
   const parts: string[] = [];

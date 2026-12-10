@@ -54,6 +54,10 @@ const ENTRY_REASONS = [
   // Operaciones (8-dic-2026): una entrada que corrige existencias. El API ya lo
   // acepta (mismo motivo `adjustment` de las salidas; categoría «ajuste»).
   { value: MovementReason.ADJUSTMENT, label: 'Ajuste de inventario' },
+  // Operaciones (10-dic-2026): una entrada que no encaja en las anteriores.
+  // Igual que en las salidas, exige notas que digan de qué se trata (el API
+  // también las pide con el motivo `other`).
+  { value: MovementReason.OTHER, label: 'Otros (detallar en notas)' },
 ];
 
 interface EntryItem {
@@ -286,6 +290,9 @@ export default function NuevaEntradaPage() {
     const newErrors: Record<string, string> = {};
     if (!formData.branchId) newErrors.branchId = 'Selecciona la sucursal';
     if (!formData.reason) newErrors.reason = 'Selecciona el motivo de la entrada';
+    if (formData.reason === MovementReason.OTHER && !formData.notes.trim()) {
+      newErrors.notes = 'Con el motivo "Otros" escribe de qué se trata la entrada';
+    }
     if (items.length === 0) newErrors.items = 'Agrega al menos un producto';
 
     for (const item of items) {
@@ -335,8 +342,9 @@ export default function NuevaEntradaPage() {
       const result = await createMovement.mutateAsync(movementData);
       toast.success('Entrada creada correctamente');
       setCreatedMovement(result);
-    } catch (error: any) {
-      toast.error(error?.response?.data?.message || 'Error al crear la entrada');
+    } catch (error) {
+      const message = (error as { response?: { data?: { message?: string } } } | null)?.response?.data?.message;
+      toast.error(message || 'Error al crear la entrada');
     }
   };
 
@@ -630,15 +638,27 @@ export default function NuevaEntradaPage() {
 
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1.5">
-                      Notas <span className="text-gray-400 font-normal">(opcional)</span>
+                      Notas{' '}
+                      {formData.reason === MovementReason.OTHER ? (
+                        <span className="text-red-500">*</span>
+                      ) : (
+                        <span className="text-gray-400 font-normal">(opcional)</span>
+                      )}
                     </label>
                     <textarea
                       value={formData.notes}
                       onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
                       rows={3}
-                      placeholder="Agregar notas o comentarios adicionales..."
-                      className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500/30 focus:border-green-500 text-sm resize-none"
+                      placeholder={
+                        formData.reason === MovementReason.OTHER
+                          ? 'Escribe de qué se trata la entrada. Ej: producto que regresó de un evento'
+                          : 'Agregar notas o comentarios adicionales...'
+                      }
+                      className={`w-full px-4 py-2.5 border rounded-lg focus:ring-2 focus:ring-green-500/30 focus:border-green-500 text-sm resize-none ${
+                        errors.notes ? 'border-red-400' : 'border-gray-300'
+                      }`}
                     />
+                    {errors.notes && <p className="mt-1 text-xs text-red-500">{errors.notes}</p>}
                   </div>
                 </div>
               </div>
@@ -700,6 +720,12 @@ export default function NuevaEntradaPage() {
                   <ChecklistItem done={!!formData.branchId} label="Sucursal seleccionada" />
                   <ChecklistItem done={items.length > 0} label="Al menos un producto" />
                   <ChecklistItem done={!!formData.reason} label="Motivo de la entrada" />
+                  {formData.reason === MovementReason.OTHER && (
+                    <ChecklistItem
+                      done={!!formData.notes.trim()}
+                      label="Notas con el detalle (motivo Otros)"
+                    />
+                  )}
                 </div>
 
                 {/* Submit button (mobile) */}
