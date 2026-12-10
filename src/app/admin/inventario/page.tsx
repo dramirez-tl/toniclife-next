@@ -366,7 +366,8 @@ function InventarioContent() {
     },
     {
       key: 'total',
-      header: pauseActive ? 'Total (congelado)' : 'Total',
+      // En pausa las ventas no mueven el Total; las entradas y salidas sí.
+      header: pauseActive ? 'Total (en pausa)' : 'Total',
       headerClassName: 'text-center',
       cellClassName: 'text-center',
       sortable: true,
@@ -376,7 +377,7 @@ function InventarioContent() {
       ),
     },
     // Solo con la sucursal en pausa por auditoría: lo vendido desde que se pausó y lo
-    // que debe haber físicamente (Total congelado − vendido + devuelto).
+    // que debe haber físicamente (Total − vendido en la pausa + devuelto).
     ...(pauseActive
       ? ([
           {

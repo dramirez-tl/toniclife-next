@@ -1,6 +1,10 @@
 // Pausa de inventario para auditoría (API mig 231; Operaciones, 8-dic-2026):
 // las existencias de la sucursal se congelan, la caja sigue vendiendo y lo
 // vendido se aplica cuando Operaciones libera.
+//
+// Operaciones (10-dic-2026): las entradas y salidas de Inventario sí se
+// registran con la sucursal en pausa y mueven el Total. Los campos que las
+// cuentan son opcionales: un API anterior no los manda.
 
 export interface PauseProductPending {
   productId: string;
@@ -24,6 +28,11 @@ export interface InventoryPauseInfo {
   unitsSold: number;
   unitsReturned: number;
   products: PauseProductPending[];
+  /** Entradas y salidas de Inventario aplicadas durante la pausa (ya en el Total). */
+  entries?: number;
+  exits?: number;
+  unitsEntered?: number;
+  unitsExited?: number;
 }
 
 export interface InventoryPauseStatus {
@@ -65,6 +74,16 @@ export interface ReleasePreviewProduct {
   finalOnHand: number;
 }
 
+export interface PauseAdjustedProduct {
+  productId: string;
+  code: string | null;
+  name: string | null;
+  atPause: number;
+  entered: number;
+  exited: number;
+  now: number;
+}
+
 export interface ReleasePreview {
   sales: number;
   returns: number;
@@ -79,12 +98,22 @@ export interface ReleasePreview {
     need: number;
     before: number;
   }>;
-  /** Productos cuyo Total cambió durante la pausa (no debería haber). */
+  /** Entradas y salidas de Inventario aplicadas durante la pausa. */
+  entries?: number;
+  exits?: number;
+  /** Productos que esas entradas y salidas movieron (ya están en el Total). */
+  adjusted?: PauseAdjustedProduct[];
+  /**
+   * Productos cuyo Total no cuadra con la foto + entradas − salidas de la
+   * pausa: algo lo movió sin dejar movimiento (no debería haber).
+   */
   drift: Array<{
     productId: string;
     code: string | null;
     name: string | null;
     atPause: number;
+    /** Lo que debería haber: foto + entradas − salidas. */
+    expected?: number;
     now: number;
   }>;
 }

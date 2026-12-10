@@ -6,6 +6,7 @@ import {
   netSold,
   pauseElapsedText,
   pauseErrorMessage,
+  pauseMovementsText,
   pauseSaleKindLabel,
   pauseSoldText,
   pendingIndex,
@@ -90,7 +91,22 @@ describe('textos', () => {
       'Se va a regresar 1 pieza de 1 devolución.',
     );
     expect(releaseSummaryText({ sales: 0, returns: 0, unitsOut: 0, unitsIn: 0 })).toBe(
-      'No hubo ventas durante la pausa: las existencias quedan igual.',
+      'No hubo ventas durante la pausa: al liberar no se descuenta nada.',
+    );
+  });
+
+  // Operaciones (10-dic-2026): las entradas y salidas sí se registran en la pausa.
+  it('entradas y salidas registradas durante la pausa', () => {
+    expect(pauseMovementsText({ entries: 1, exits: 0 })).toBe('1 entrada');
+    expect(pauseMovementsText({ entries: 0, exits: 2 })).toBe('2 salidas');
+    expect(pauseMovementsText({ entries: 3, exits: 1 })).toBe('3 entradas y 1 salida');
+    // Sin movimientos, o con un servidor que todavía no los informa, no se dice nada.
+    expect(pauseMovementsText({ entries: 0, exits: 0 })).toBeNull();
+    expect(pauseMovementsText({})).toBeNull();
+    expect(pauseMovementsText(null)).toBeNull();
+    // El resumen guardado de la última pausa llega como objeto libre.
+    expect(pauseMovementsText({ entries: '2', exits: null, movements: 4 } as Record<string, unknown>)).toBe(
+      '2 entradas',
     );
   });
 
@@ -107,6 +123,23 @@ describe('textos', () => {
       '9019 Café: el Total era 120 al pausar y ahora es 119; algo lo movió durante la pausa.',
     ]);
     expect(releaseWarnings({ shortages: [], drift: [] })).toEqual([]);
+  });
+
+  it('aviso cuando el Total no cuadra con las entradas y salidas de la pausa', () => {
+    expect(
+      releaseWarnings({
+        shortages: [],
+        drift: [
+          // Entró 5 y salió 2 (debería haber 123) y hay 122: algo más lo movió.
+          { productId: 'c', code: '9019', name: 'Café', atPause: 120, expected: 123, now: 122 },
+          // Sin entradas ni salidas: el aviso de siempre.
+          { productId: 't', code: '8001', name: 'Té', atPause: 6, expected: 6, now: 5 },
+        ],
+      }),
+    ).toEqual([
+      '9019 Café: con las entradas y salidas de la pausa debería haber 123 y hay 122; algo más lo movió.',
+      '8001 Té: el Total era 6 al pausar y ahora es 5; algo lo movió durante la pausa.',
+    ]);
   });
 });
 

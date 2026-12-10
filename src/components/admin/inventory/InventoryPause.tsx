@@ -9,6 +9,11 @@
 //   <InventoryPauseBanner>   franja naranja con el estado de la pausa
 //
 // Si el servidor aún no tiene la función (o la migración), no se muestra nada.
+//
+// Operaciones (10-dic-2026): «que solo pause el stock con las ventas, pero que
+// sí puedan hacer movimientos de entradas y salidas y se refleje en su stock».
+// Las entradas y salidas se registran con la sucursal en pausa y mueven el
+// Total; traspasos y conteos siguen detenidos.
 'use client';
 
 import { useState } from 'react';
@@ -43,6 +48,7 @@ import {
   lastReleaseIsRecent,
   pauseElapsedText,
   pauseErrorMessage,
+  pauseMovementsText,
   pauseSaleKindLabel,
   pauseSoldText,
   releaseSummaryText,
@@ -135,14 +141,18 @@ export function InventoryPauseActions({
         >
           <ul className="list-disc space-y-1.5 pl-5 text-sm text-muted-foreground">
             <li>
-              El <strong className="text-foreground">Total</strong> de cada producto queda fijo: es la foto contra la
-              que se audita.
+              Las ventas dejan de mover el <strong className="text-foreground">Total</strong> de cada producto: es la
+              foto contra la que se audita.
             </li>
             <li>
               La caja sigue vendiendo. Cada venta queda apartada, así que el{' '}
               <strong className="text-foreground">Disponible</strong> sí baja y no se vende lo que ya no hay.
             </li>
-            <li>Entradas, salidas, traspasos y conteos de esta sucursal se detienen hasta liberar.</li>
+            <li>
+              Las <strong className="text-foreground">entradas y salidas</strong> sí se pueden registrar: mueven el
+              Total en cuanto se aprueban.
+            </li>
+            <li>Traspasos y conteos de esta sucursal se detienen hasta liberar.</li>
             <li>Al liberar se descuenta todo lo vendido y queda en el kardex con la fecha de cada venta.</li>
           </ul>
           <div className="mt-4 space-y-1.5">
@@ -294,6 +304,7 @@ function ReleaseDialog({
   const preview = useInventoryPauseReleasePreview(branchId, open);
   const data = preview.data;
   const warnings = data ? releaseWarnings(data) : [];
+  const adjusted = data?.adjusted ?? [];
   return (
     <ConfirmDialog
       open={open}
@@ -363,8 +374,49 @@ function ReleaseDialog({
               </table>
             </div>
           )}
+          {adjusted.length > 0 && (
+            <div data-testid="release-adjusted">
+              <p className="mb-1.5 text-sm font-medium text-foreground">
+                Entradas y salidas registradas durante la pausa
+                {pauseMovementsText(data) ? ` (${pauseMovementsText(data)})` : ''}
+              </p>
+              <p className="mb-2 text-xs text-muted-foreground">Ya están en el Total: liberar no las cambia.</p>
+              <div className="max-h-56 overflow-y-auto rounded-lg border">
+                <table className="w-full text-sm">
+                  <thead className="sticky top-0 bg-muted text-left text-xs uppercase tracking-wide text-muted-foreground">
+                    <tr>
+                      <th className="px-3 py-2 font-medium">Producto</th>
+                      <th className="px-3 py-2 text-right font-medium">Total al pausar</th>
+                      <th className="px-3 py-2 text-right font-medium">Entró</th>
+                      <th className="px-3 py-2 text-right font-medium">Salió</th>
+                      <th className="px-3 py-2 text-right font-medium">Total hoy</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {adjusted.map((p) => (
+                      <tr key={p.productId} className="border-t">
+                        <td className="px-3 py-1.5">
+                          <span className="font-mono text-xs text-muted-foreground">{p.code ?? '—'}</span>{' '}
+                          {p.name ?? ''}
+                        </td>
+                        <td className="px-3 py-1.5 text-right tabular-nums">{formatNumber(p.atPause)}</td>
+                        <td className="px-3 py-1.5 text-right tabular-nums text-emerald-700">
+                          {p.entered ? `+${formatNumber(p.entered)}` : '—'}
+                        </td>
+                        <td className="px-3 py-1.5 text-right tabular-nums text-red-700">
+                          {p.exited ? `−${formatNumber(p.exited)}` : '—'}
+                        </td>
+                        <td className="px-3 py-1.5 text-right font-semibold tabular-nums">{formatNumber(p.now)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
           <p className="text-xs text-muted-foreground">
-            Si la auditoría encontró diferencias, captura el ajuste después de liberar (Inventario › Ajustes).
+            Las diferencias de la auditoría se pueden registrar como entrada o salida, antes o después de liberar. Los
+            conteos (Inventario › Ajustes) sí esperan a que se libere.
           </p>
         </div>
       )}
@@ -384,6 +436,7 @@ export function InventoryPauseBanner({ branchId, timezone }: Pick<PauseProps, 'b
     const last = status.last;
     if (!last || !lastReleaseIsRecent(last.releasedAt, new Date())) return null;
     const movements = Number(last.summary?.movements ?? 0);
+    const lastMoved = pauseMovementsText(last.summary);
     return (
       <p className="mb-6 rounded-lg border border-gray-200 bg-white px-4 py-3 text-sm text-gray-600" data-testid="pause-last">
         Última auditoría: liberada el {formatDateTimeLocal(last.releasedAt, timezone)}
@@ -391,11 +444,13 @@ export function InventoryPauseBanner({ branchId, timezone }: Pick<PauseProps, 'b
         {movements > 0
           ? `Se aplicaron ${movements} movimiento(s) de inventario de lo vendido durante la pausa.`
           : 'No hubo ventas durante la pausa.'}
+        {lastMoved ? ` Durante la pausa se registraron ${lastMoved}.` : ''}
       </p>
     );
   }
 
   const pause = status.pause;
+  const moved = pauseMovementsText(pause);
   return (
     <div
       className="mb-6 rounded-lg border-2 border-orange-400 bg-orange-50 px-4 py-3 text-orange-950"
@@ -410,9 +465,18 @@ export function InventoryPauseBanner({ branchId, timezone }: Pick<PauseProps, 'b
             {pause.startedByName ? ` · la inició ${pause.startedByName}` : ''}
           </p>
           <p className="mt-0.5 text-sm text-orange-900">
-            La caja sigue vendiendo. Las existencias (Total) no se mueven hasta liberar. Vendido durante la pausa:{' '}
-            <strong>{pauseSoldText(pause)}</strong>. Entradas, salidas, traspasos y conteos de esta sucursal están
-            detenidos.
+            La caja sigue vendiendo: lo vendido no se descuenta del Total hasta liberar. Vendido durante la pausa:{' '}
+            <strong>{pauseSoldText(pause)}</strong>.
+          </p>
+          <p className="mt-0.5 text-sm text-orange-900" data-testid="pause-movements">
+            Las entradas y salidas sí se pueden registrar y mueven el Total al aprobarse
+            {moved ? (
+              <>
+                {' '}
+                (en esta pausa: <strong>{moved}</strong>)
+              </>
+            ) : null}
+            . Traspasos y conteos de esta sucursal están detenidos.
           </p>
           {pause.note && <p className="mt-1 text-sm text-orange-900">Nota: {pause.note}</p>}
           {pause.long && (
