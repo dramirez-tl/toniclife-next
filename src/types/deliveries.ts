@@ -107,6 +107,17 @@ export interface Delivery {
   saleStatus: string;
   saleCreatedAt: string;
   saleTotal: number;
+  /**
+   * Desglose del total para el ticket (10-dic-2026; ausentes con un API anterior).
+   * Pedido web: `saleSubtotal` es la suma de las partidas y el total es
+   * subtotal − descuento + impuesto + envío. Venta de caja: `saleSubtotal` es la
+   * base sin impuesto y el impuesto ya va dentro del total de cada partida.
+   */
+  saleSubtotal?: number | null;
+  saleDiscountAmount?: number | null;
+  saleTaxAmount?: number | null;
+  /** Envío cobrado en el pedido web (0 en ventas de caja). */
+  saleShippingAmount?: number | null;
   currencyCode: string;
   /** Pedido web: código del método de pago (credit_card, stripe…). */
   paymentMethod: string;
