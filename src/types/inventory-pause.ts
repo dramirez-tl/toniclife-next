@@ -36,6 +36,9 @@ export interface InventoryPauseInfo {
   /** Traspasos recibidos durante la pausa (ya en el Total) y sus piezas. */
   transfersIn?: number;
   unitsTransferredIn?: number;
+  /** Traspasos enviados durante la pausa (ya fuera del Total) y sus piezas. */
+  transfersOut?: number;
+  unitsTransferredOut?: number;
 }
 
 export interface InventoryPauseStatus {
@@ -104,11 +107,13 @@ export interface ReleasePreview {
   /** Entradas y salidas de Inventario aplicadas durante la pausa. */
   entries?: number;
   exits?: number;
-  /** Traspasos recibidos durante la pausa. */
+  /** Traspasos recibidos y enviados durante la pausa. */
   transfersIn?: number;
+  transfersOut?: number;
   /**
-   * Productos que movieron esas entradas, salidas y traspasos recibidos (ya
-   * están en el Total); «entró» suma entradas y traspasos recibidos.
+   * Productos que movieron esas entradas, salidas y traspasos (ya están en
+   * el Total); «entró» suma entradas y traspasos recibidos y «salió», salidas
+   * y traspasos enviados.
    */
   adjusted?: PauseAdjustedProduct[];
   /**

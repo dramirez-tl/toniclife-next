@@ -82,20 +82,26 @@ export function pauseSoldText(
 }
 
 /**
- * «1 entrada, 2 salidas y 1 traspaso recibido» registrados durante la pausa.
- * null si no hubo (o si el servidor todavía no los informa).
+ * «1 entrada, 2 salidas, 1 traspaso recibido y 1 traspaso enviado»
+ * registrados durante la pausa. null si no hubo (o si el servidor todavía no
+ * los informa).
  */
 export function pauseMovementsText(
-  counts: { entries?: unknown; exits?: unknown; transfersIn?: unknown } | null | undefined,
+  counts:
+    | { entries?: unknown; exits?: unknown; transfersIn?: unknown; transfersOut?: unknown }
+    | null
+    | undefined,
 ): string | null {
   const count = (value: unknown): number => Math.max(0, Math.trunc(Number(value) || 0));
   const entries = count(counts?.entries);
   const exits = count(counts?.exits);
   const transfersIn = count(counts?.transfersIn);
+  const transfersOut = count(counts?.transfersOut);
   const parts: string[] = [];
   if (entries > 0) parts.push(plural(entries, 'entrada', 'entradas'));
   if (exits > 0) parts.push(plural(exits, 'salida', 'salidas'));
   if (transfersIn > 0) parts.push(plural(transfersIn, 'traspaso recibido', 'traspasos recibidos'));
+  if (transfersOut > 0) parts.push(plural(transfersOut, 'traspaso enviado', 'traspasos enviados'));
   if (parts.length <= 1) return parts[0] ?? null;
   return `${parts.slice(0, -1).join(', ')} y ${parts[parts.length - 1]}`;
 }
@@ -107,8 +113,8 @@ export function pauseSaleKindLabel(row: Pick<PauseSaleRow, 'kind' | 'sourceType'
 
 /**
  * Avisos antes de liberar: faltantes y productos cuyo Total no cuadra con lo
- * registrado. Lo que movieron las entradas, salidas y traspasos recibidos de
- * la pausa NO es aviso.
+ * registrado. Lo que movieron las entradas, salidas y traspasos de la pausa
+ * NO es aviso.
  */
 export function releaseWarnings(preview: Pick<ReleasePreview, 'shortages' | 'drift'>): string[] {
   const out: string[] = [];
@@ -123,7 +129,7 @@ export function releaseWarnings(preview: Pick<ReleasePreview, 'shortages' | 'dri
     const product = `${d.code ?? 'Producto'}${d.name ? ` ${d.name}` : ''}`;
     out.push(
       typeof d.expected === 'number' && d.expected !== d.atPause
-        ? `${product}: con lo registrado en la pausa (entradas, salidas y traspasos recibidos) debería haber ${fmt(d.expected)} y hay ${fmt(d.now)}; algo más lo movió.`
+        ? `${product}: con lo registrado en la pausa (entradas, salidas y traspasos) debería haber ${fmt(d.expected)} y hay ${fmt(d.now)}; algo más lo movió.`
         : `${product}: el Total era ${fmt(d.atPause)} al pausar y ahora es ${fmt(d.now)}; algo lo movió durante la pausa.`,
     );
   }
