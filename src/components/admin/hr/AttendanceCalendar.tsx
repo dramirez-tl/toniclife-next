@@ -61,8 +61,10 @@ import {
   shortDate,
   type CalendarTone,
 } from '@/lib/attendance/calendar';
+import { dayLunchProgress, dayWorkProgress } from '@/lib/attendance/day-progress';
 import { dateInZone, scheduleTimezoneShort, timeInZone } from '@/lib/attendance/timezones';
 import { CALENDAR_TONE_STYLES as TONE } from './attendance-tones';
+import { DayProgressBars } from './DayProgressBars';
 import { CancelLeaveDialog, LeaveDialog, type CancelLeaveTarget } from './LeaveDialog';
 import {
   ATTENDANCE_METHOD_LABELS,
@@ -593,6 +595,10 @@ function DayDetail({
   const deviations = dayDeviations(day);
   const waivers = dayWaivers(day);
   const schedule = dayScheduleLabel(day);
+  // Jornada y comida en barras: solo cuando hay contra qué medirlas (horario de
+  // ese día y horas ya cerradas); si no, se quedan los renglones de texto.
+  const workProgress = dayWorkProgress(day);
+  const lunchProgress = dayLunchProgress(day);
   const leave = day.leave ?? null;
   // Un permiso de varios días dice su rango: cancelarlo los cancela todos.
   const leaveSpan = leave ? leaveSpanLabel(leave) : '';
@@ -701,26 +707,34 @@ function DayDetail({
             ))}
           </dl>
 
-          <dl className="space-y-1 text-sm">
-            <div className="flex justify-between gap-3">
-              <dt className="text-muted-foreground">Horas trabajadas</dt>
-              <dd className="font-medium tabular-nums">
-                {day.hoursWorked === null ? 'Sin cerrar' : hoursLabel(day.hoursWorked)}
-              </dd>
-            </div>
-            {day.breakMinutes !== null && (
-              <div className="flex justify-between gap-3">
-                <dt className="text-muted-foreground">Comida</dt>
-                <dd className="font-medium tabular-nums">{day.breakMinutes} min</dd>
-              </div>
-            )}
-            {deviations.map(({ label, value }) => (
-              <div key={label} className="flex justify-between gap-3">
-                <dt className="text-amber-800">{label}</dt>
-                <dd className="font-semibold text-amber-900 tabular-nums">{value}</dd>
-              </div>
-            ))}
-          </dl>
+          <DayProgressBars work={workProgress} lunch={lunchProgress} />
+
+          {(!workProgress ||
+            (!lunchProgress && day.breakMinutes !== null) ||
+            deviations.length > 0) && (
+            <dl className="space-y-1 text-sm">
+              {!workProgress && (
+                <div className="flex justify-between gap-3">
+                  <dt className="text-muted-foreground">Horas trabajadas</dt>
+                  <dd className="font-medium tabular-nums">
+                    {day.hoursWorked === null ? 'Sin cerrar' : hoursLabel(day.hoursWorked)}
+                  </dd>
+                </div>
+              )}
+              {!lunchProgress && day.breakMinutes !== null && (
+                <div className="flex justify-between gap-3">
+                  <dt className="text-muted-foreground">Comida</dt>
+                  <dd className="font-medium tabular-nums">{day.breakMinutes} min</dd>
+                </div>
+              )}
+              {deviations.map(({ label, value }) => (
+                <div key={label} className="flex justify-between gap-3">
+                  <dt className="text-amber-800">{label}</dt>
+                  <dd className="font-semibold text-amber-900 tabular-nums">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
 
           <div>
             <p className="mb-2 text-xs font-medium text-muted-foreground">
