@@ -1584,8 +1584,10 @@ export interface VacationQuote {
   returnDate: string;
   /** default = sin horario activo: se contó de lunes a sábado. */
   basis: 'schedule' | 'default';
-  /** true = no hay festivos cargados para el año de esas fechas. */
+  /** true = falta cargar los festivos de algún año de esas fechas. */
   holidaysMissing: boolean;
+  /** Esos años (solo se descontaron los festivos que se repiten cada año). */
+  holidaysMissingYears?: number[];
   conflict: { code: string; message: string } | null;
 }
 

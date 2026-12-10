@@ -509,8 +509,10 @@ function RegisterForm({
               )}
               {quote.holidaysMissing && (
                 <p className="mt-0.5 text-xs font-medium text-amber-800">
-                  No hay días festivos cargados de {form.endDate.slice(0, 4)}: no se descontó
-                  ninguno. Se cargan en RRHH › Vacaciones › Días festivos.
+                  Faltan por cargar los días festivos de{' '}
+                  {quote.holidaysMissingYears?.join(' y ') || form.endDate.slice(0, 4)}: solo se
+                  descontaron los que se repiten cada año. Se cargan en RRHH › Vacaciones › Días
+                  festivos.
                 </p>
               )}
             </>
