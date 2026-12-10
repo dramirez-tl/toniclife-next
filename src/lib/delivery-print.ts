@@ -25,6 +25,12 @@
 // total por producto (lo que se saca del almacén) y lo que lleva cada
 // distribuidor. Los tickets de todas las ventas del envío salen en una sola
 // impresión, uno por hoja (buildTicketsHtml).
+//
+// Desglose del total (10-dic-2026, EE. UU.: «no se ven los tax en el recibo»):
+// cuando el total no es la suma de las partidas (impuesto añadido, envío o
+// descuento de un pedido web), el ticket lista SUBTOTAL, DESCUENTO, TAX y ENVÍO
+// antes del TOTAL; en una venta de caja de EE. UU. informa debajo cuánto del
+// total es impuesto. Regla en lib/deliveries/ticket-totals.ts.
 
 import type { Delivery } from '@/types/deliveries';
 import { DELIVERY_MODE_LABELS } from '@/types/deliveries';
@@ -45,6 +51,7 @@ import {
   shipmentSaleCustomerLabel,
   shipmentSalesBreakdown,
 } from '@/lib/deliveries/shipment-sheet';
+import { deliveryTicketTotals, type TicketTotalsRow } from '@/lib/deliveries/ticket-totals';
 import { countPersonalizedLines, personalizationLine } from '@/lib/product-personalization';
 
 // Compatibilidad: el nombre vivía aquí; ahora la regla está en lib/deliveries/actions.
@@ -328,13 +335,23 @@ const ticketCss = (scale: number) => `
     th.l { text-align: left; }
     hr { border: 0; border-top: 1px dashed #333; margin: 6px 0; }
     .tot td { font-size: calc(15px * var(--s)); }
+    .sub td { padding: 1px 0; }
     .warn { border: 2px solid #000; padding: 4px; margin-bottom: 6px; text-align: center; }
     .ticket + .ticket { break-before: page; page-break-before: always; margin-top: 18px; padding-top: 12px; border-top: 2px dashed #000; }
     @media print { @page { margin: 4mm; } .ticket + .ticket { margin-top: 0; padding-top: 0; border-top: 0; } }
   `;
 
+/** Filas del desglose del total (nada si no hay: el ticket queda como siempre). */
+function totalsRows(rows: TicketTotalsRow[], currency: string): string {
+  if (rows.length === 0) return '';
+  return `<table class="sub">${rows
+    .map((r) => `<tr><td>${esc(r.label)}</td><td class="num">${esc(money(r.amount, currency))}</td></tr>`)
+    .join('')}</table>`;
+}
+
 function ticketBody(d: Delivery, timeZone?: string): string {
   const items = d.items ?? [];
+  const totals = deliveryTicketTotals(d);
   const rows = items
     .map((it) => {
       const comps = it.components ?? [];
@@ -370,7 +387,7 @@ function ticketBody(d: Delivery, timeZone?: string): string {
       <tbody>${rows}</tbody>
     </table>
     <hr>
-    <table class="tot"><tr><td>TOTAL</td><td class="num">${esc(money(d.saleTotal, d.currencyCode))}</td></tr></table>
+    ${totalsRows(totals.before, d.currencyCode)}<table class="tot"><tr><td>TOTAL</td><td class="num">${esc(money(d.saleTotal, d.currencyCode))}</td></tr></table>${totalsRows(totals.after, d.currencyCode)}
     <hr>
     <div>${deliveryModeOf(d) === 'pickup' ? 'RECOGER EN SUCURSAL' : 'ENTREGA A DOMICILIO'}${d.kind === 'order' ? ' · PEDIDO WEB' : ''}</div>
     <div>Recibe: ${esc(d.recipientName)}${d.recipientPhone ? ` · ${esc(d.recipientPhone)}` : ''}</div>
