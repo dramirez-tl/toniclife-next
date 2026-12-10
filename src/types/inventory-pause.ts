@@ -33,6 +33,9 @@ export interface InventoryPauseInfo {
   exits?: number;
   unitsEntered?: number;
   unitsExited?: number;
+  /** Traspasos recibidos durante la pausa (ya en el Total) y sus piezas. */
+  transfersIn?: number;
+  unitsTransferredIn?: number;
 }
 
 export interface InventoryPauseStatus {
@@ -101,11 +104,16 @@ export interface ReleasePreview {
   /** Entradas y salidas de Inventario aplicadas durante la pausa. */
   entries?: number;
   exits?: number;
-  /** Productos que esas entradas y salidas movieron (ya están en el Total). */
+  /** Traspasos recibidos durante la pausa. */
+  transfersIn?: number;
+  /**
+   * Productos que movieron esas entradas, salidas y traspasos recibidos (ya
+   * están en el Total); «entró» suma entradas y traspasos recibidos.
+   */
   adjusted?: PauseAdjustedProduct[];
   /**
-   * Productos cuyo Total no cuadra con la foto + entradas − salidas de la
-   * pausa: algo lo movió sin dejar movimiento (no debería haber).
+   * Productos cuyo Total no cuadra con la foto + lo que entró − lo que salió
+   * en la pausa: algo lo movió sin dejar movimiento (no debería haber).
    */
   drift: Array<{
     productId: string;
