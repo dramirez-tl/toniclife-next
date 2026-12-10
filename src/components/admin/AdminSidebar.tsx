@@ -12,6 +12,7 @@ import {
   UserGroupIcon,
   ShoppingBagIcon,
   CubeIcon,
+  BeakerIcon,
   DocumentTextIcon,
   ChartBarIcon,
   BriefcaseIcon,
@@ -99,6 +100,27 @@ const navigation: NavItem[] = [
       // Qué productos ve el POS de cada sucursal (filas de stock_levels) y
       // habilitar los que faltan en sucursales nuevas.
       { name: 'Catálogo por sucursal', href: '/admin/inventario/catalogo-sucursal', hideWhenBranchScoped: true },
+    ],
+  },
+  {
+    // Materia prima y producción (mig 234): lo que NO se vende en tienda ni en
+    // caja y solo sirve para producir. Inventario propio, por lote y caducidad.
+    name: 'Materia prima',
+    href: '/admin/materia-prima',
+    icon: BeakerIcon,
+    permissions: ['raw_materials:read'],
+    hideWhenBranchScoped: true,
+    children: [
+      { name: 'Existencias', href: '/admin/materia-prima' },
+      { name: 'Entradas', href: '/admin/materia-prima/entradas' },
+      { name: 'Salidas', href: '/admin/materia-prima/salidas' },
+      { name: 'Merma', href: '/admin/materia-prima/merma' },
+      { name: 'Traspasos', href: '/admin/materia-prima/traspasos' },
+      { name: 'Inventario físico', href: '/admin/materia-prima/inventario-fisico' },
+      { name: 'Kardex', href: '/admin/materia-prima/kardex' },
+      { name: 'Catálogo de insumos', href: '/admin/materia-prima/catalogo' },
+      { name: 'Proveedores', href: '/admin/materia-prima/proveedores' },
+      { name: 'Producto terminado', href: '/admin/materia-prima/producto-terminado' },
     ],
   },
   {
