@@ -22,6 +22,12 @@ import type {
   VacationQuery,
   CreateVacationDto,
   ReviewVacationDto,
+  VacationRule,
+  SaveVacationBalanceInput,
+  RegisterVacationInput,
+  VacationBalancesQuery,
+  CreateHolidayInput,
+  UpdateHolidayInput,
   ExpenseQuery,
   CreateExpenseDto,
   UpdateExpenseDto,
@@ -56,6 +62,16 @@ export const hrKeys = {
   vacations: () => [...hrKeys.all, 'vacations'] as const,
   vacationList: (query: VacationQuery) => [...hrKeys.vacations(), 'list', query] as const,
   vacation: (id: string) => [...hrKeys.vacations(), id] as const,
+  // Cuelgan de vacations(): al registrar, autorizar o cancelar se refresca todo.
+  vacationSummary: (employeeId: string) =>
+    [...hrKeys.vacations(), 'summary', employeeId] as const,
+  vacationQuote: (employeeId: string, startDate: string, endDate: string) =>
+    [...hrKeys.vacations(), 'quote', employeeId, startDate, endDate] as const,
+  vacationPrint: (id: string) => [...hrKeys.vacations(), 'print', id] as const,
+  vacationBalances: (query: VacationBalancesQuery) =>
+    [...hrKeys.vacations(), 'balances', query] as const,
+  vacationRules: () => [...hrKeys.vacations(), 'rules'] as const,
+  holidays: (year: number | undefined) => [...hrKeys.vacations(), 'holidays', year ?? 0] as const,
   // Organigrama: la llave 'org' cubre directores y el árbol completo, para
   // poder invalidar de un golpe al cambiar un jefe, un país o un supervisor.
   org: () => [...hrKeys.all, 'org'] as const,
@@ -526,11 +542,21 @@ export function useVacation(id: string) {
   });
 }
 
+/**
+ * Las vacaciones cambian saldos, solicitudes y cómo se lee el día en la
+ * asistencia: se refresca todo lo de vacaciones, el panel, el calendario
+ * general y el calendario de cualquier expediente.
+ */
 function useInvalidateVacations() {
   const queryClient = useQueryClient();
   return (id?: string) => {
     void queryClient.invalidateQueries({ queryKey: hrKeys.vacations() });
     void queryClient.invalidateQueries({ queryKey: hrKeys.dashboard() });
+    void queryClient.invalidateQueries({ queryKey: hrKeys.attendance() });
+    void queryClient.invalidateQueries({
+      queryKey: hrKeys.employees(),
+      predicate: (query) => query.queryKey[3] === 'attendance',
+    });
     if (id) void queryClient.invalidateQueries({ queryKey: hrKeys.vacation(id) });
   };
 }
@@ -567,6 +593,123 @@ export function useCancelVacation() {
     mutationFn: ({ id, reason }: { id: string; reason?: string }) =>
       hrApi.cancelVacation(id, reason),
     onSuccess: (_, { id }) => invalidate(id),
+  });
+}
+
+// ---- Vacaciones por periodo (mig 233) ----
+
+/** Saldos por periodo y solicitudes de una persona. */
+export function useVacationSummary(employeeId: string, enabled = true) {
+  return useQuery({
+    queryKey: hrKeys.vacationSummary(employeeId),
+    queryFn: () => hrApi.getVacationSummary(employeeId),
+    enabled: enabled && !!employeeId,
+    staleTime: 60 * 1000,
+  });
+}
+
+/** Días que se descuentan en un rango y día de regreso (no guarda nada). */
+export function useVacationQuote(employeeId: string, startDate: string, endDate: string) {
+  const valid = !!employeeId && !!startDate && !!endDate && startDate <= endDate;
+  return useQuery({
+    queryKey: hrKeys.vacationQuote(employeeId, startDate, endDate),
+    queryFn: () => hrApi.getVacationQuote(employeeId, startDate, endDate),
+    enabled: valid,
+    placeholderData: keepPreviousData,
+    staleTime: 30 * 1000,
+    retry: false,
+  });
+}
+
+/** Datos de la «Solicitud y constancia de vacaciones» de una solicitud. */
+export function useVacationPrintData(requestId: string | null) {
+  return useQuery({
+    queryKey: hrKeys.vacationPrint(requestId ?? ''),
+    queryFn: () => hrApi.getVacationPrintData(requestId as string),
+    enabled: !!requestId,
+    staleTime: 30 * 1000,
+  });
+}
+
+export function useVacationBalances(query: VacationBalancesQuery = {}, enabled = true) {
+  return useQuery({
+    queryKey: hrKeys.vacationBalances(query),
+    queryFn: () => hrApi.listVacationBalances(query),
+    enabled,
+    placeholderData: keepPreviousData,
+    staleTime: 60 * 1000,
+  });
+}
+
+export function useVacationRules(enabled = true) {
+  return useQuery({
+    queryKey: hrKeys.vacationRules(),
+    queryFn: () => hrApi.getVacationRules(),
+    enabled,
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+export function useHolidays(year: number | undefined, enabled = true) {
+  return useQuery({
+    queryKey: hrKeys.holidays(year),
+    queryFn: () => hrApi.listHolidays(year),
+    enabled,
+    placeholderData: keepPreviousData,
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+/** RRHH confirma o corrige el saldo de un periodo (hr:manage). */
+export function useSaveVacationBalance() {
+  const invalidate = useInvalidateVacations();
+  return useMutation({
+    mutationFn: ({
+      employeeId,
+      periodYear,
+      input,
+    }: {
+      employeeId: string;
+      periodYear: number;
+      input: SaveVacationBalanceInput;
+    }) => hrApi.saveVacationBalance(employeeId, periodYear, input),
+    onSuccess: () => invalidate(),
+  });
+}
+
+/** RRHH registra las vacaciones de una persona (hr:manage). */
+export function useRegisterVacation() {
+  const invalidate = useInvalidateVacations();
+  return useMutation({
+    mutationFn: ({ employeeId, input }: { employeeId: string; input: RegisterVacationInput }) =>
+      hrApi.registerVacation(employeeId, input),
+    onSuccess: () => invalidate(),
+  });
+}
+
+export function useSaveVacationRules() {
+  const invalidate = useInvalidateVacations();
+  return useMutation({
+    mutationFn: (rules: VacationRule[]) => hrApi.saveVacationRules(rules),
+    onSuccess: () => invalidate(),
+  });
+}
+
+/** Un festivo cambia cuántos días descuentan las vacaciones y cómo se lee el día. */
+export function useCreateHoliday() {
+  const invalidate = useInvalidateVacations();
+  return useMutation({
+    mutationFn: (input: CreateHolidayInput) => hrApi.createHoliday(input),
+    onSuccess: () => invalidate(),
+  });
+}
+
+export function useUpdateHoliday() {
+  const invalidate = useInvalidateVacations();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: UpdateHolidayInput }) =>
+      hrApi.updateHoliday(id, input),
+    onSuccess: () => invalidate(),
   });
 }
 

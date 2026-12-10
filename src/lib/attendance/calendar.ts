@@ -275,13 +275,13 @@ export function shortDate(date: string): string {
   return year && month && day ? `${day}/${month}/${year}` : date;
 }
 
-/** El rango de un permiso o de unas vacaciones: un día, o «del … al …». */
 /** El rango de un permiso de varios días ('del … al …'); '' si es de un solo día. */
 export function leaveSpanLabel(leave: { startDate?: string; endDate?: string }): string {
   if (!leave.startDate || !leave.endDate || leave.startDate === leave.endDate) return '';
   return dateRangeLabel(leave.startDate, leave.endDate);
 }
 
+/** El rango de un permiso o de unas vacaciones: un día, o «del … al …». */
 export function dateRangeLabel(startDate: string, endDate: string): string {
   return startDate === endDate
     ? shortDate(startDate)

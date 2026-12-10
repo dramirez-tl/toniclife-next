@@ -43,6 +43,20 @@ import type {
   VacationQuery,
   CreateVacationDto,
   ReviewVacationDto,
+  VacationRule,
+  VacationPeriod,
+  VacationRequest,
+  VacationSummary,
+  VacationQuote,
+  SaveVacationBalanceInput,
+  RegisterVacationInput,
+  VacationPrintData,
+  VacationBalancesQuery,
+  VacationBalancesResponse,
+  Holiday,
+  HolidaysResponse,
+  CreateHolidayInput,
+  UpdateHolidayInput,
   Expense,
   ExpenseListResponse,
   ExpenseQuery,
@@ -531,6 +545,99 @@ class HrService {
       cancellationReason: cancellationReason || undefined,
     });
     return mapVacation(data);
+  }
+
+  // ---- Vacaciones por periodo (mig 233) ----
+
+  /** Saldos por periodo y solicitudes de una persona. */
+  async getVacationSummary(employeeId: string): Promise<VacationSummary> {
+    const { data } = await api.get<VacationSummary>(`/hr/employees/${employeeId}/vacation-summary`);
+    return data;
+  }
+
+  /** Cuántos días se descuentan en ese rango y qué día regresa. No guarda nada. */
+  async getVacationQuote(
+    employeeId: string,
+    startDate: string,
+    endDate: string,
+  ): Promise<VacationQuote> {
+    const { data } = await api.get<VacationQuote>(`/hr/employees/${employeeId}/vacation-quote`, {
+      params: { startDate, endDate },
+    });
+    return data;
+  }
+
+  /** RRHH confirma (o corrige) el saldo de un periodo (hr:manage). */
+  async saveVacationBalance(
+    employeeId: string,
+    periodYear: number,
+    input: SaveVacationBalanceInput,
+  ): Promise<VacationPeriod> {
+    const { data } = await api.put<VacationPeriod>(
+      `/hr/employees/${employeeId}/vacation-balances/${periodYear}`,
+      input,
+    );
+    return data;
+  }
+
+  /** RRHH registra las vacaciones de una persona (hr:manage). */
+  async registerVacation(
+    employeeId: string,
+    input: RegisterVacationInput,
+  ): Promise<VacationRequest> {
+    const { data } = await api.post<VacationRequest>(
+      `/hr/employees/${employeeId}/vacation-requests`,
+      input,
+    );
+    return data;
+  }
+
+  /** Datos de la «Solicitud y constancia de vacaciones». */
+  async getVacationPrintData(requestId: string): Promise<VacationPrintData> {
+    const { data } = await api.get<VacationPrintData>(`/hr/vacation-requests/${requestId}/print`);
+    return data;
+  }
+
+  /** Saldos de la plantilla activa (hr:manage). */
+  async listVacationBalances(query: VacationBalancesQuery = {}): Promise<VacationBalancesResponse> {
+    const { data } = await api.get<VacationBalancesResponse>('/hr/vacation-balances', {
+      params: {
+        search: query.search?.trim() || undefined,
+        filter: query.filter && query.filter !== 'all' ? query.filter : undefined,
+        page: query.page,
+        limit: query.limit,
+      },
+    });
+    return data;
+  }
+
+  async getVacationRules(): Promise<VacationRule[]> {
+    const { data } = await api.get<VacationRule[]>('/hr/vacation-rules');
+    return data ?? [];
+  }
+
+  /** Sustituye la tabla de antigüedad completa (hr:manage). */
+  async saveVacationRules(rules: VacationRule[]): Promise<VacationRule[]> {
+    const { data } = await api.put<VacationRule[]>('/hr/vacation-rules', { rules });
+    return data ?? [];
+  }
+
+  async listHolidays(year?: number): Promise<HolidaysResponse> {
+    const { data } = await api.get<HolidaysResponse>('/hr/holidays', {
+      params: { year: year || undefined },
+    });
+    return data;
+  }
+
+  /** Solo fechas futuras (hr:manage). */
+  async createHoliday(input: CreateHolidayInput): Promise<Holiday> {
+    const { data } = await api.post<Holiday>('/hr/holidays', input);
+    return data;
+  }
+
+  async updateHoliday(id: string, input: UpdateHolidayInput): Promise<Holiday> {
+    const { data } = await api.patch<Holiday>(`/hr/holidays/${id}`, input);
+    return data;
   }
 
   // ================================
