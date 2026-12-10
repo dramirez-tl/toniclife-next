@@ -265,6 +265,9 @@ export function AttendanceOverview({
   );
 }
 
+/** Contorno de la letra del día en que la persona asistió con un permiso de horario. */
+const PERMIT_RING = 'ring-2 ring-indigo-500 ring-offset-1';
+
 // ---------------------------------------------------------------------------
 // Totales del mes (una franja: lo principal es el calendario)
 // ---------------------------------------------------------------------------
@@ -288,6 +291,16 @@ function MonthTotals({ overview }: { overview: AttendanceMonthOverview | null })
   ];
   if (summary.vacation > 0) {
     stats.push({ tone: 'vacation', label: 'Días de vacaciones', value: summary.vacation });
+  }
+  const leaveDays = summary.leave ?? 0;
+  const permitDays = summary.permits ?? 0;
+  if (leaveDays > 0 || permitDays > 0) {
+    stats.push({
+      tone: 'leave',
+      label: 'Días con permiso',
+      value: leaveDays,
+      hint: permitDays > 0 ? `+ ${numberFormat.format(permitDays)} de horario` : undefined,
+    });
   }
 
   return (
@@ -407,6 +420,7 @@ function DayGrid({
             ['pending', 'Sin checar (hoy)'],
             ['open', 'Incompletos'],
             ['vacation', 'De vacaciones'],
+            ['leave', 'Con permiso'],
             ['holiday', 'Festivo'],
           ] as [CalendarTone, string][]
         ).map(([tone, label]) => {
@@ -756,6 +770,19 @@ function PeopleMatrix({
             {label}
           </li>
         ))}
+        <li className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <span
+            className={cn(
+              'flex h-5 min-w-5 items-center justify-center rounded px-1 text-[0.625rem] font-semibold',
+              TONE.ok.pill,
+              PERMIT_RING,
+            )}
+            aria-hidden="true"
+          >
+            A
+          </span>
+          Contorno morado: ese día tuvo permiso de horario
+        </li>
       </ul>
     </div>
   );
@@ -834,6 +861,7 @@ const PersonRow = memo(function PersonRow({
                   'mx-auto flex h-6 w-6 items-center justify-center rounded text-[0.625rem] font-semibold',
                   TONE[tone].pill,
                   tone === 'pending' && 'border border-dashed border-amber-300',
+                  cell.permit && PERMIT_RING,
                 )}
               >
                 {code}

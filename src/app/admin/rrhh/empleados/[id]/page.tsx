@@ -406,7 +406,7 @@ export default function EmployeeDetailPage({
 
           {/* Asistencia */}
           <TabsContent value="asistencia">
-            <AttendanceTab employeeId={employee.id} />
+            <AttendanceTab employeeId={employee.id} employeeName={name} canManage={canManage} />
           </TabsContent>
 
           {/* Gafete */}
@@ -668,11 +668,24 @@ function PhotoBlock({
  * se ve su detalle (pedido de Sistemas, 2-dic-2026). Sustituye a la lista de
  * checadas de los últimos 30 días: el listado completo sigue en su botón.
  */
-function AttendanceTab({ employeeId }: { employeeId: string }) {
+function AttendanceTab({
+  employeeId,
+  employeeName,
+  canManage,
+}: {
+  employeeId: string;
+  employeeName: string;
+  /** Con hr:manage se pueden dar y cancelar permisos desde el calendario. */
+  canManage: boolean;
+}) {
   return (
     <Card>
       <CardContent className="p-4 sm:p-6">
-        <AttendanceCalendar employeeId={employeeId} />
+        <AttendanceCalendar
+          employeeId={employeeId}
+          employeeName={employeeName}
+          canManage={canManage}
+        />
       </CardContent>
     </Card>
   );

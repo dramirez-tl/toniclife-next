@@ -349,3 +349,49 @@ describe('overviewEmployeeNote', () => {
     expect(overviewEmployeeNote(employee('1', 'Ana', []))).toBe('');
   });
 });
+
+describe('permisos en el calendario general', () => {
+  it('el día dice cuántos van con permiso, al final', () => {
+    const lines = overviewDayLines(day('2026-12-01', 2, { attended: 3, vacation: 1, leave: 2 }));
+    expect(lines.map((l) => `${l.count} ${l.label}`)).toEqual([
+      '3 asistieron',
+      '1 de vacaciones',
+      '2 con permiso',
+    ]);
+    expect(lines[2]).toMatchObject({ key: 'leave', tone: 'leave' });
+    // Un API anterior no manda la cuenta: no se rompe ni inventa el renglón.
+    expect(overviewDayLines(day('2026-12-01', 2, { attended: 3 })).map((l) => l.key)).toEqual([
+      'attended',
+    ]);
+  });
+
+  it('el permiso de día completo tiene su letra y su grupo', () => {
+    expect(OVERVIEW_CELL_CODES.leave).toBe('P');
+    expect(OVERVIEW_CODE_LEGEND.find((item) => item.code === 'P')?.tone).toBe('leave');
+    const groups = overviewDayGroups(
+      overview([
+        employee('1', 'Ana', [{ status: 'leave' }, { status: 'on_time' }]),
+        employee('2', 'Beto', [{ status: 'absent' }, { status: 'on_time' }]),
+      ]),
+      '2026-12-01',
+    );
+    expect(groups.map((g) => g.status)).toEqual(['absent', 'leave']);
+    expect(groups[1]).toMatchObject({ label: 'Con permiso', tone: 'leave' });
+    expect(overviewCellTitle('2026-12-01', { status: 'leave' })).toContain('Permiso');
+  });
+
+  it('quien asistió con permiso de horario lo dice en su renglón', () => {
+    const cell: AttendanceOverviewCell = {
+      status: 'on_time',
+      checkInTime: '09:31',
+      checkOutTime: '18:02',
+      permit: true,
+    };
+    const groups = overviewDayGroups(overview([employee('1', 'Ana', [cell, cell])]), '2026-12-01');
+    expect(groups[0].people[0].detail).toBe('09:31 – 18:02 · con permiso');
+    expect(overviewCellTitle('2026-12-01', cell)).toContain('Con permiso de horario');
+    expect(overviewCellTitle('2026-12-01', { ...cell, permit: undefined })).not.toContain(
+      'permiso',
+    );
+  });
+});

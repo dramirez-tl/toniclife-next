@@ -6,6 +6,7 @@ import type { ComponentType, SVGProps } from 'react';
 import {
   CheckCircleIcon,
   ClockIcon,
+  DocumentCheckIcon,
   EllipsisHorizontalCircleIcon,
   ExclamationCircleIcon,
   FlagIcon,
@@ -51,6 +52,13 @@ export const CALENDAR_TONE_STYLES: Record<
     text: 'text-violet-800',
     pill: 'bg-violet-100 text-violet-900',
     icon: SunIcon,
+  },
+  // Permiso de RRHH: un documento firmado, en un color que no usa ningún otro estado.
+  leave: {
+    cell: 'border-indigo-200 bg-indigo-50 hover:bg-indigo-100',
+    text: 'text-indigo-800',
+    pill: 'bg-indigo-100 text-indigo-900',
+    icon: DocumentCheckIcon,
   },
   holiday: {
     cell: 'border-slate-300 bg-slate-100 hover:bg-slate-200/70',

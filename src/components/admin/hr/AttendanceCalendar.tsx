@@ -14,10 +14,20 @@
 // Los cortes de tamaño son por CONTENEDOR (@container), no por ventana: el
 // admin tiene un menú lateral, así que una laptop de 1366 px deja ~1000 px para
 // la tarjeta. `@container` mide la tarjeta y `@container/cal` la cuadrícula.
+//
+// Permisos (pedido de Sistemas, 9-dic-2026): quien administra RRHH da aquí los
+// permisos ya autorizados (llegar tarde, salir antes, jornada continua, días
+// completos). El servidor los aplica al día; aquí se ven en su recuadro, con lo
+// que dejaron de contar, y se pueden cancelar con motivo.
 
 import { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ChevronLeftIcon, ChevronRightIcon, ClockIcon } from '@heroicons/react/16/solid';
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ClockIcon,
+  DocumentCheckIcon,
+} from '@heroicons/react/16/solid';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -40,16 +50,20 @@ import {
   dayNotes,
   dayScheduleLabel,
   dayTimesLabel,
+  dayWaivers,
   hoursLabel,
+  leaveSpanLabel,
   longDayLabel,
   monthLabel,
   monthOf,
   plainDayLabel,
   shiftMonth,
+  shortDate,
   type CalendarTone,
 } from '@/lib/attendance/calendar';
 import { dateInZone, scheduleTimezoneShort, timeInZone } from '@/lib/attendance/timezones';
 import { CALENDAR_TONE_STYLES as TONE } from './attendance-tones';
+import { CancelLeaveDialog, LeaveDialog, type CancelLeaveTarget } from './LeaveDialog';
 import {
   ATTENDANCE_METHOD_LABELS,
   EVENT_TYPE_LABELS,
@@ -67,11 +81,24 @@ const LEGEND: { tone: CalendarTone; label: string }[] = [
   { tone: 'absent', label: 'Falta' },
   { tone: 'open', label: 'Incompleto o en curso' },
   { tone: 'vacation', label: 'Vacaciones' },
+  { tone: 'leave', label: 'Permiso' },
   { tone: 'holiday', label: 'Festivo' },
   { tone: 'rest', label: 'Descanso' },
 ];
 
-export function AttendanceCalendar({ employeeId }: { employeeId: string }) {
+interface AttendanceCalendarProps {
+  employeeId: string;
+  /** Nombre de la persona, para el título del formulario de permisos. */
+  employeeName?: string | null;
+  /** true = puede dar y cancelar permisos (hr:manage). */
+  canManage?: boolean;
+}
+
+export function AttendanceCalendar({
+  employeeId,
+  employeeName = null,
+  canManage = false,
+}: AttendanceCalendarProps) {
   // Se fija una vez por montaje: es solo el mes con el que abre la pestaña.
   const clientToday = useMemo(() => todayCdmx(), []);
   const [month, setMonth] = useState(() => monthOf(clientToday));
@@ -90,6 +117,15 @@ export function AttendanceCalendar({ employeeId }: { employeeId: string }) {
 
   const weeks = useMemo(() => calendarWeeks(calendar?.days ?? []), [calendar]);
   const selectedDay = calendar?.days.find((d) => d.date === selected) ?? null;
+
+  // Permisos: el formulario abre sobre el día elegido (o sin día, desde el encabezado).
+  const [leaveOpen, setLeaveOpen] = useState(false);
+  const [leaveDay, setLeaveDay] = useState<AttendanceCalendarDay | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<CancelLeaveTarget | null>(null);
+  const openLeave = (day: AttendanceCalendarDay | null) => {
+    setLeaveDay(day);
+    setLeaveOpen(true);
+  };
 
   const detailRef = useRef<HTMLDivElement>(null);
   const selectDay = (date: string) => {
@@ -148,9 +184,24 @@ export function AttendanceCalendar({ employeeId }: { employeeId: string }) {
             </Button>
           )}
         </div>
-        <Button asChild variant="outline" size="sm">
-          <Link href={`/admin/rrhh/asistencia?employeeId=${employeeId}`}>Ver listado completo</Link>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {canManage && (
+            <Button
+              type="button"
+              size="sm"
+              // Con un día elegido y sin permiso, abre sobre ese día.
+              onClick={() => openLeave(selectedDay && !selectedDay.leave ? selectedDay : null)}
+            >
+              <DocumentCheckIcon className="mr-1.5 h-4 w-4" aria-hidden="true" />
+              Dar permiso
+            </Button>
+          )}
+          <Button asChild variant="outline" size="sm">
+            <Link href={`/admin/rrhh/asistencia?employeeId=${employeeId}`}>
+              Ver listado completo
+            </Link>
+          </Button>
+        </div>
       </div>
 
       {isError && !calendar ? (
@@ -227,6 +278,9 @@ export function AttendanceCalendar({ employeeId }: { employeeId: string }) {
                   employeeId={employeeId}
                   day={selectedDay}
                   zone={calendar?.timezone ?? null}
+                  canManage={canManage}
+                  onGiveLeave={() => openLeave(selectedDay)}
+                  onCancelLeave={setCancelTarget}
                 />
               ) : (
                 <div className="flex h-full min-h-40 flex-col items-center justify-center text-center">
@@ -239,6 +293,21 @@ export function AttendanceCalendar({ employeeId }: { employeeId: string }) {
               )}
             </div>
           </div>
+        </>
+      )}
+
+      {canManage && (
+        <>
+          <LeaveDialog
+            open={leaveOpen}
+            onOpenChange={setLeaveOpen}
+            employeeId={employeeId}
+            employeeName={employeeName}
+            day={leaveDay}
+            date={today}
+            calendarDays={calendar?.days ?? []}
+          />
+          <CancelLeaveDialog target={cancelTarget} onClose={() => setCancelTarget(null)} />
         </>
       )}
     </div>
@@ -303,12 +372,36 @@ function MonthSummary({ calendar }: { calendar: AttendanceMonthCalendar | null }
       hint: summary.vacation === 1 ? 'día' : 'días',
     });
   }
+  const leaveDays = summary.leave ?? 0;
+  const permitDays = summary.permits ?? 0;
+  if (leaveDays > 0 || permitDays > 0) {
+    // Días completos con permiso; los ajustes de horario van aparte porque sí asistió.
+    stats.push({
+      tone: 'leave',
+      label: 'Permisos',
+      value: String(leaveDays + permitDays),
+      hint:
+        leaveDays > 0 && permitDays > 0
+          ? `${leaveDays} de día · ${permitDays} de horario`
+          : leaveDays > 0
+            ? leaveDays === 1
+              ? 'día completo'
+              : 'días completos'
+            : permitDays === 1
+              ? 'ajuste de horario'
+              : 'ajustes de horario',
+    });
+  }
 
   return (
     <dl
       className={cn(
         'grid grid-cols-2 gap-3',
-        stats.length > 4 ? '@min-[40rem]:grid-cols-5' : '@min-[40rem]:grid-cols-4',
+        stats.length > 5
+          ? '@min-[40rem]:grid-cols-3 @min-[56rem]:grid-cols-6'
+          : stats.length > 4
+            ? '@min-[40rem]:grid-cols-5'
+            : '@min-[40rem]:grid-cols-4',
       )}
     >
       {stats.map(({ tone, label, value, hint }) => {
@@ -379,6 +472,8 @@ function DayCell({
   const lateDetail = day.status === 'late' && day.lateMinutes ? ` ${day.lateMinutes} min` : '';
   const times = dayTimesLabel(day);
   const future = day.noneReason === 'future';
+  // Asistió con un permiso de horario: el día conserva su estado y lleva la marca.
+  const hasPermit = !!day.leave && day.status !== 'leave';
 
   return (
     <button
@@ -386,7 +481,9 @@ function DayCell({
       onClick={onSelect}
       aria-pressed={isSelected}
       aria-label={dayAriaLabel(day)}
-      title={day.holidayName ?? undefined}
+      title={
+        day.holidayName ?? (hasPermit && day.leave ? `Con permiso: ${day.leave.typeLabel}` : undefined)
+      }
       className={cn(
         'flex h-14 flex-col items-center gap-0.5 rounded-lg border p-1 text-left transition-colors',
         '@min-[34rem]/cal:h-[4.75rem] @min-[34rem]/cal:items-stretch @min-[34rem]/cal:p-1.5',
@@ -404,7 +501,15 @@ function DayCell({
         >
           {Number(day.date.slice(8))}
         </span>
-        {Icon && <Icon className={cn('h-4 w-4 shrink-0', style.text)} aria-hidden="true" />}
+        <span className="flex items-center gap-0.5">
+          {hasPermit && (
+            <DocumentCheckIcon
+              className={cn('h-3.5 w-3.5 shrink-0', TONE.leave.text)}
+              aria-hidden="true"
+            />
+          )}
+          {Icon && <Icon className={cn('h-4 w-4 shrink-0', style.text)} aria-hidden="true" />}
+        </span>
       </span>
       {label && (
         <span
@@ -446,11 +551,17 @@ function DayDetail({
   employeeId,
   day,
   zone,
+  canManage,
+  onGiveLeave,
+  onCancelLeave,
 }: {
   employeeId: string;
   day: AttendanceCalendarDay;
   /** Zona del horario (mig 227); null = las horas son las de la sucursal donde checó. */
   zone: string | null;
+  canManage: boolean;
+  onGiveLeave: () => void;
+  onCancelLeave: (target: CancelLeaveTarget) => void;
 }) {
   const hasEvents = day.eventsCount > 0;
   // Las checadas del día (con su foto) se piden hasta que se elige el día: el
@@ -480,7 +591,13 @@ function DayDetail({
   const statusLabel = CALENDAR_STATUS_LABELS[day.status];
   const notes = dayNotes(day);
   const deviations = dayDeviations(day);
+  const waivers = dayWaivers(day);
   const schedule = dayScheduleLabel(day);
+  const leave = day.leave ?? null;
+  // Un permiso de varios días dice su rango: cancelarlo los cancela todos.
+  const leaveSpan = leave ? leaveSpanLabel(leave) : '';
+  // Fuera de su relación laboral no hay nada que autorizar.
+  const canGiveLeave = canManage && !leave && day.noneReason !== 'not_employed';
 
   return (
     <div className="@container/detail space-y-4">
@@ -499,6 +616,57 @@ function DayDetail({
             <li key={note}>{note}</li>
           ))}
         </ul>
+      )}
+
+      {leave && (
+        <div className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+            <p className="flex items-center gap-1 text-xs font-medium text-indigo-800">
+              <DocumentCheckIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {leave.scope === 'hours' ? 'Permiso de horario' : 'Permiso de día completo'}
+            </p>
+            {leave.number && (
+              <span className="shrink-0 text-xs text-indigo-800 tabular-nums">{leave.number}</span>
+            )}
+          </div>
+          <p className="mt-0.5 text-sm font-semibold text-indigo-950">{leave.typeLabel}</p>
+          {leave.scope === 'day' && (
+            <p className="text-xs text-indigo-800">
+              {[leave.withPay ? 'Con goce de sueldo' : 'Sin goce de sueldo', leaveSpan]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          )}
+          {leave.reason && <p className="mt-0.5 text-sm text-indigo-950">{leave.reason}</p>}
+          {waivers.length > 0 && (
+            <dl className="mt-1.5 space-y-0.5 border-t border-indigo-200 pt-1.5 text-sm">
+              {waivers.map(({ label, value }) => (
+                <div key={label} className="flex justify-between gap-3">
+                  <dt className="text-indigo-900">{label}</dt>
+                  <dd className="font-semibold text-indigo-950 tabular-nums">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          {canManage && (
+            <Button
+              type="button"
+              variant="link"
+              size="sm"
+              className="mt-1 h-auto p-0 text-xs text-indigo-900"
+              onClick={() =>
+                onCancelLeave({
+                  id: leave.id,
+                  number: leave.number,
+                  typeLabel: leave.typeLabel,
+                  dates: leaveSpan || shortDate(leave.startDate ?? day.date),
+                })
+              }
+            >
+              Cancelar este permiso
+            </Button>
+          )}
+        </div>
       )}
 
       {schedule && (
@@ -590,6 +758,13 @@ function DayDetail({
             )}
           </div>
         </>
+      )}
+
+      {canGiveLeave && (
+        <Button type="button" variant="outline" size="sm" className="w-full" onClick={onGiveLeave}>
+          <DocumentCheckIcon className="mr-1.5 h-4 w-4" aria-hidden="true" />
+          Dar permiso para este día
+        </Button>
       )}
 
       <Dialog open={!!photo} onOpenChange={(open) => !open && setPhoto(null)}>
