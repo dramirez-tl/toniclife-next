@@ -5,10 +5,16 @@
 // (también los que se recogen en una sucursal) y solo en Ventas por sucursal (pantalla, CSV y los
 // tres Excel), con un interruptor para verlo como antes.
 //
-// El reparto lo hace el API (`onlineAs`): `store` = cada sucursal trae solo su caja y los pedidos van
-// en la tienda en línea de su país; `branch` = dentro de la sucursal que los surte o entrega. Al API
-// solo viaja `branch`: sin el parámetro ya responde `store`. Aquí van las reglas puras de la
-// pantalla: el interruptor, los bloques de la tabla (CEDIS, CEDEAS y Tienda en línea) y sus textos.
+// CAMBIO 10-dic-2026 (Contabilidad, vía Sistemas): lo normal vuelve a ser «dentro de cada sucursal».
+// Con la tienda aparte, el total de una sucursal en el reporte general (39,178) no coincidía con su
+// corte de caja (41,694), que sí trae los pedidos pagados por Stripe. La tienda por país queda como
+// la otra opción del interruptor.
+//
+// El reparto lo hace el API (`onlineAs`): `branch` = dentro de la sucursal que los surte o entrega;
+// `store` = cada sucursal trae solo su caja y los pedidos van en la tienda en línea de su país. Al
+// API siempre viaja el valor elegido, para no depender de qué responde sin el parámetro. Aquí van
+// las reglas puras de la pantalla: el interruptor, los bloques de la tabla (CEDIS, CEDEAS y Tienda
+// en línea) y sus textos.
 
 import { BRANCH_KIND_DESCRIPTION, BRANCH_KIND_LABEL, branchKindOf, type BranchKind } from './branch-kind';
 
@@ -20,26 +26,29 @@ export interface OnlineAsOption {
   label: string;
 }
 
-/** Opciones del interruptor, en el orden en que se muestran. */
+/** Lo normal: los pedidos pagados cuentan en la sucursal que los surte o entrega, como en su corte. */
+export const DEFAULT_ONLINE_AS: OnlineAs = 'branch';
+
+/** Opciones del interruptor, en el orden en que se muestran (primero lo normal). */
 export const ONLINE_AS_OPTIONS: readonly OnlineAsOption[] = [
-  { value: 'store', label: 'Como tienda aparte' },
   { value: 'branch', label: 'Dentro de cada sucursal' },
+  { value: 'store', label: 'Como tienda aparte' },
 ];
 
-/** "branch" / " BRANCH " → dentro de cada sucursal; cualquier otra cosa = tienda aparte. */
+/** "store" / " STORE " → tienda aparte; cualquier otra cosa = dentro de cada sucursal. */
 export function parseOnlineAs(raw?: string | null): OnlineAs {
-  return (raw ?? '').trim().toLowerCase() === 'branch' ? 'branch' : 'store';
+  return (raw ?? '').trim().toLowerCase() === 'store' ? 'store' : DEFAULT_ONLINE_AS;
 }
 
-/** Lo que viaja al API: nada con la tienda aparte (es lo que responde sin el parámetro). */
-export function onlineAsParam(mode?: OnlineAs | null): 'branch' | undefined {
-  return mode === 'branch' ? 'branch' : undefined;
+/** Lo que viaja al API: siempre el valor elegido (sin dato, lo normal). */
+export function onlineAsParam(mode?: OnlineAs | null): OnlineAs {
+  return mode === 'store' ? 'store' : DEFAULT_ONLINE_AS;
 }
 
 /** Texto de ayuda junto al interruptor, según lo elegido. */
 export function onlineAsHint(mode: OnlineAs): string {
   return mode === 'branch'
-    ? 'Como antes: cada pedido suma en la sucursal que lo surte o entrega.'
+    ? 'Cada pedido pagado suma en la sucursal que lo surte o entrega, igual que en su corte de caja.'
     : 'Una tienda por país (México y Frontera juntos) con todos los pedidos; las sucursales, solo su caja.';
 }
 

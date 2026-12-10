@@ -1,8 +1,9 @@
 'use client';
 
-// Interruptor «Pedidos en línea: como tienda aparte / dentro de cada sucursal» de Ventas por sucursal
-// (Sistemas, 4-dic-2026). Lo normal es la tienda aparte: una tienda en línea por país con todos los
-// pedidos y cada sucursal solo con su caja. «Dentro de cada sucursal» deja el reporte como antes.
+// Interruptor «Pedidos en línea: dentro de cada sucursal / como tienda aparte» de Ventas por sucursal
+// (Sistemas, 4-dic-2026). Lo normal, desde el 10-dic-2026, es «dentro de cada sucursal»: cada pedido
+// pagado suma en la sucursal que lo surte o entrega, igual que en su corte de caja. «Como tienda
+// aparte» los pasa a una tienda en línea por país y deja cada sucursal solo con su caja.
 // Aplica al instante a la pantalla, al CSV y a los tres Excel.
 
 import { ONLINE_AS_OPTIONS, onlineAsHint, type OnlineAs } from '@/lib/reports/online-store';

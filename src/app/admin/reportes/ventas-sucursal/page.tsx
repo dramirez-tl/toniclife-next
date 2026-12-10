@@ -21,6 +21,7 @@ import {
   type BranchKindFilter as BranchKindValue,
 } from '@/lib/reports/branch-kind';
 import {
+  DEFAULT_ONLINE_AS,
   SALES_BLOCK_DESCRIPTION,
   SALES_BLOCK_LABEL,
   SALES_BLOCK_ROW_LABEL,
@@ -131,8 +132,8 @@ function kindAmounts(kind: BranchKindSummary, pick: KindAmount): string[] {
   return parts.length > 0 ? parts : [formatCurrency(0, 'MXN')];
 }
 
-/** Lo normal no se escribe en la dirección: solo `?onlineAs=branch`. */
-const URL_DEFAULTS = { onlineAs: 'store' };
+/** Lo normal no se escribe en la dirección: solo `?onlineAs=store` (la tienda en línea aparte). */
+const URL_DEFAULTS = { onlineAs: DEFAULT_ONLINE_AS };
 
 // El interruptor de los pedidos en línea se guarda en la dirección (useQueryFilters lee
 // useSearchParams, que pide un Suspense).
@@ -173,9 +174,10 @@ function VentasSucursalContent() {
   // dinero no llega al momento. Igual que el país, aplica al instante a la pantalla, al CSV y a los Excel.
   const [branchKind, setBranchKind] = useState<BranchKindValue>('all');
   const branchKindApi = branchKindParam(branchKind);
-  // Pedidos en línea (4-dic-2026): lo normal es verlos como una tienda en línea por país, con cada
-  // sucursal solo con su caja; «dentro de cada sucursal» deja el reporte como antes. Se guarda en la
-  // dirección (?onlineAs=branch) y aplica al instante a la pantalla, al CSV y a los tres Excel.
+  // Pedidos en línea: lo normal es que cada pedido pagado sume en la sucursal que lo surte o entrega,
+  // igual que en su corte de caja (Contabilidad, 10-dic-2026); «como tienda aparte» los saca a una
+  // tienda en línea por país y deja cada sucursal solo con su caja (4-dic-2026). Se guarda en la
+  // dirección (?onlineAs=store) y aplica al instante a la pantalla, al CSV y a los tres Excel.
   const onlineAs = parseOnlineAs(getUrlParam('onlineAs'));
   const onlineAsApi = onlineAsParam(onlineAs);
   const setOnlineAs = useCallback((mode: OnlineAs) => setUrlParams({ onlineAs: mode }), [setUrlParams]);
@@ -878,13 +880,15 @@ function VentasSucursalContent() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            {/* Cómo leer el total: con la tienda en línea aparte (4-dic-2026) o, como antes, por qué puede
-                ser mayor que el corte de la sucursal (Contabilidad, 14-nov-2026). */}
+            {/* Cómo leer el total: con la tienda en línea aparte (4-dic-2026) o, lo normal, con los pedidos
+                pagados dentro de cada sucursal: el mismo total que su corte de caja (Contabilidad,
+                14-nov y 10-dic-2026). */}
             {storeView ? (
               <p className="border-b border-gray-100 bg-secondary/30 px-4 py-3 text-xs leading-relaxed text-gray-600">
                 <span className="font-semibold text-gray-700">Cómo leer el total:</span> cada sucursal trae{' '}
-                <span className="font-semibold text-gray-700">solo lo que cobró en su caja</span>, así que su total
-                es el de su corte. Los pedidos de la tienda en línea van aparte, en «Tienda en línea»: un renglón
+                <span className="font-semibold text-gray-700">solo lo que cobró en su caja</span>: es el «Cobrado en
+                caja» de su corte, no el «Total del corte», que también suma sus pedidos en línea. Esos pedidos
+                van aparte, en «Tienda en línea»: un renglón
                 por país (México y Frontera juntos) con todos los pedidos pagados, también los que se recogen en
                 una sucursal. Se pagan en la tienda (tarjeta u OXXO), no en la caja, y cada pedido cuenta el día
                 en que se pagó, el mismo de su factura. Al abrir el renglón de una tienda se ve cuánto surte o
@@ -896,11 +900,13 @@ function VentasSucursalContent() {
             ) : (
               <p className="border-b border-gray-100 bg-secondary/30 px-4 py-3 text-xs leading-relaxed text-gray-600">
                 <span className="font-semibold text-gray-700">Cómo leer el total:</span> el total de cada sucursal
-                es lo que cobró en su caja <span className="font-semibold text-gray-700">más</span> los pedidos de
-                la tienda en línea que surte o entrega. Esos pedidos se pagan en la tienda (tarjeta u OXXO), no en
-                la caja: por eso el total puede ser mayor que el corte de la sucursal. Cada pedido cuenta el día
-                en que se pagó, el mismo de su factura (una ficha de OXXO pagada después cuenta el día del pago).
-                En «Ver corte» cada pedido aparece con su folio.
+                es lo que cobró en su caja <span className="font-semibold text-gray-700">más</span> los pedidos
+                pagados de la tienda en línea que surte o entrega: el mismo «Total del corte» de su corte de caja.
+                Esos pedidos se pagan en la tienda (tarjeta u OXXO, por Stripe), no en la caja; lo que sí pasó por
+                la caja es la columna «Venta en caja». Solo cuentan los pedidos con el pago completado: los
+                pendientes de pago y los cancelados no. Cada pedido cuenta el día en que se pagó, el mismo de su
+                factura (una ficha de OXXO pagada después cuenta el día del pago). En «Ver corte» cada pedido
+                aparece con su folio.
               </p>
             )}
             <Table className="min-w-full">
