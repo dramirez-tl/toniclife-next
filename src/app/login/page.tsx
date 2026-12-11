@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useState, useEffect } from 'react';
+import { Suspense, useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useSearchParams } from 'next/navigation';
@@ -25,6 +25,7 @@ import { CountryLanguageSelector } from '@/components/public/CountryLanguageSele
 import { DEFAULT_LOCALE, countryMeta, localeCountry, localeLanguage } from '@/i18n/config';
 import { getStoredLocale, setStoredLocale } from '@/lib/store-locale';
 import { postLoginPath } from '@/lib/auth-area';
+import { readLoginPrefill } from '@/lib/login-prefill';
 import { googleLinkStep, signupCountry } from '@/lib/public-signup';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import {
@@ -84,6 +85,18 @@ export default function LoginPage() {
     remember: true,
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const passwordRef = useRef<HTMLInputElement>(null);
+
+  // Llega con el número o el correo ya conocido (`/login#u=…`, p. ej. desde el aviso del
+  // portal anterior): se deja escrito y el cursor pasa a la contraseña. El dato se quita
+  // de la barra de direcciones al leerlo (ver lib/login-prefill.ts).
+  useEffect(() => {
+    const prefill = readLoginPrefill(window.location.hash);
+    if (!prefill) return;
+    setFormData((current) => (current.identifier ? current : { ...current, identifier: prefill }));
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    passwordRef.current?.focus();
+  }, []);
 
   // Google Sign-In: la cuenta de Google no está vinculada → pedir ID + contraseña.
   // Si además nadie tiene cuenta con ese correo (`canSignUp`), se ofrece una segunda
@@ -453,6 +466,7 @@ export default function LoginPage() {
                   <div className="relative">
                     <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground [&_svg]:size-4"><LockClosedIcon className="h-5 w-5" /></span>
                     <Input
+                      ref={passwordRef}
                       type={showPassword ? 'text' : 'password'}
                       placeholder="••••••••"
                       value={formData.password}
