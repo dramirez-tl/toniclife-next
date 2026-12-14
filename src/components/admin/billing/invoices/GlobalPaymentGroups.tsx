@@ -219,8 +219,10 @@ export function GlobalPaymentGroups({
   ) : null;
   const userRoles = useAppSelector(selectUserRoles);
   // Por el permiso pos:payment_method o los roles que ya lo hacían (el API valida igual).
+  // Y solo para quien opera la facturación: con solo billing:read (consulta, 14-dic-2026)
+  // esta pantalla no cambia nada, aunque el rol pueda corregir cobros en Reportes › Ventas.
   const userPermissions = useAppSelector(selectUserPermissions);
-  const canDefinePayment = canCorrectPaymentMethod(userRoles, userPermissions);
+  const canDefinePayment = canManage && canCorrectPaymentMethod(userRoles, userPermissions);
   const definingModal = defining ? (
     <EditPaymentModal
       sale={{ id: defining.id, saleNumber: defining.folio, paymentMethod: 'undefined' }}

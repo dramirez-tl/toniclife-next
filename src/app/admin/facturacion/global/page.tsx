@@ -398,7 +398,7 @@ function GlobalInvoiceContent() {
                             Reexpedir global
                           </Button>
                         ) : (
-                          <span className="self-center text-xs">Solo lectura: necesitas billing:manage para reexpedir.</span>
+                          <span className="self-center text-xs">Solo consulta: la reexpide Contabilidad.</span>
                         )}
                       </div>
                     )}
@@ -528,7 +528,7 @@ function GlobalInvoiceContent() {
             </Card>
 
             {/* Una global por forma de pago (mig 164): grupos con selección de tickets y emisión por grupo */}
-            {!canManage && <p className="text-sm text-gray-500">Solo lectura: necesitas billing:manage para emitir.</p>}
+            {!canManage && <p className="text-sm text-gray-500">Solo consulta: aquí ves qué tickets lleva o llevaría la global de cada forma de pago. Emitirla y definir cobros lo hace Contabilidad.</p>}
             <GlobalPaymentGroups
               preview={p}
               branchId={branchId}
