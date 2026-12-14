@@ -203,14 +203,18 @@ const navigation: NavItem[] = [
     icon: DocumentTextIcon,
     permissions: ['billing:read', 'reports.invoices', 'config'],
     children: [
+      // Consulta con solo billing:read (Operaciones, 14-dic-2026, mig 236): ve Facturas,
+      // Ventas por facturar, Reporte Folios y Factura Global, en solo lectura. Lo que es
+      // de captura (Preparación fiscal, Datos Fiscales, Complemento de Pago) pide
+      // billing:manage, igual que el API. A quien ya operaba la facturación no le cambia nada.
       // Primero: lo que Contabilidad debe dejar completo antes de facturar.
-      { name: 'Preparación fiscal', href: '/admin/facturacion/preparacion' },
+      { name: 'Preparación fiscal', href: '/admin/facturacion/preparacion', permissions: ['billing:manage'] },
       { name: 'Facturas', href: '/admin/facturacion' },
       { name: 'Ventas por facturar', href: '/admin/facturacion?tab=por-facturar' },
       { name: 'Reporte Folios', href: '/admin/facturacion/reporte-folios' },
-      { name: 'Datos Fiscales', href: '/admin/facturacion/datos-fiscales' },
+      { name: 'Datos Fiscales', href: '/admin/facturacion/datos-fiscales', permissions: ['billing:manage'] },
       { name: 'Factura Global', href: '/admin/facturacion/global' },
-      { name: 'Complemento de Pago', href: '/admin/facturacion/complemento-pago' },
+      { name: 'Complemento de Pago', href: '/admin/facturacion/complemento-pago', permissions: ['billing:manage'] },
       // Contabilidad (22-oct-2026): tickets pendientes facturados a mano (PPD).
       { name: 'Facturación libre', href: '/admin/facturacion/libre', permissions: ['billing:manual'] },
       // Botnatura (17-nov-2026): lo que Tonic Life le vende y factura a Botnatura, con su

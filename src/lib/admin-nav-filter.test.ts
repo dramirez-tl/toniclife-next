@@ -130,6 +130,49 @@ describe('filterNavigation', () => {
     );
     expect(onlyParent).toEqual([{ ...NAV[2], children: undefined }]);
   });
+
+  it('Facturación con solo billing:read (consulta, mig 236): sin las pantallas de captura', () => {
+    // Misma forma que el apartado real del AdminSidebar: lo de captura pide billing:manage.
+    const nav: NavItem[] = [
+      {
+        name: 'Facturación',
+        href: '/admin/facturacion',
+        icon: Icon,
+        permissions: ['billing:read', 'reports.invoices', 'config'],
+        children: [
+          { name: 'Preparación fiscal', href: '/admin/facturacion/preparacion', permissions: ['billing:manage'] },
+          { name: 'Facturas', href: '/admin/facturacion' },
+          { name: 'Ventas por facturar', href: '/admin/facturacion?tab=por-facturar' },
+          { name: 'Reporte Folios', href: '/admin/facturacion/reporte-folios' },
+          { name: 'Datos Fiscales', href: '/admin/facturacion/datos-fiscales', permissions: ['billing:manage'] },
+          { name: 'Factura Global', href: '/admin/facturacion/global' },
+          { name: 'Complemento de Pago', href: '/admin/facturacion/complemento-pago', permissions: ['billing:manage'] },
+          { name: 'Facturación libre', href: '/admin/facturacion/libre', permissions: ['billing:manual'] },
+        ],
+      },
+    ];
+    // Operaciones: consulta.
+    expect(
+      names(filterNavigation(nav, { isSuperAdmin: false, permissions: ['billing:read', 'reports:read'] })),
+    ).toEqual(['Facturación[Facturas,Ventas por facturar,Reporte Folios,Factura Global]']);
+    // Tesorería: opera, sin Facturación libre.
+    expect(
+      names(filterNavigation(nav, { isSuperAdmin: false, permissions: ['billing:read', 'billing:manage'] })),
+    ).toEqual([
+      'Facturación[Preparación fiscal,Facturas,Ventas por facturar,Reporte Folios,Datos Fiscales,Factura Global,Complemento de Pago]',
+    ]);
+    // Contabilidad: todo.
+    expect(
+      names(
+        filterNavigation(nav, {
+          isSuperAdmin: false,
+          permissions: ['billing:read', 'billing:manage', 'billing:manual'],
+        }),
+      )[0],
+    ).toContain('Facturación libre');
+    // Sin permisos de facturación: el apartado no aparece.
+    expect(filterNavigation(nav, { isSuperAdmin: false, permissions: ['reports:read'] })).toEqual([]);
+  });
 });
 
 describe('hasAnyPermission', () => {

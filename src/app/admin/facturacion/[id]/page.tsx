@@ -872,7 +872,9 @@ function InvoiceDetailContent({ invoiceId }: { invoiceId: string }) {
               <CardContent className="p-6">
                 <h2 className="mb-4 text-lg font-semibold text-gray-900">Acciones</h2>
                 {!canManage ? (
-                  <p className="text-sm text-gray-500">Solo lectura: necesitas billing:manage para operar la factura.</p>
+                  <p className="text-sm text-gray-500">
+                    Solo consulta: puedes ver la factura y descargar sus archivos. Timbrar, cancelar, corregir o enviarla por correo lo hace Contabilidad.
+                  </p>
                 ) : (
                   <div className="space-y-2">
                     {a.canStamp && (

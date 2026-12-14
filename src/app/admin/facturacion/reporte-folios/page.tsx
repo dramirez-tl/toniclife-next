@@ -47,6 +47,7 @@ import type {
   FoliosStatusFilter,
 } from '@/types/billing';
 import { FacturamaCfdisTab } from './FacturamaCfdisTab';
+import { useCanSeePayrollCfdi } from '@/components/admin/billing/readiness/useCanManageBilling';
 import { ReconciliationSection } from './ReconciliationSection';
 
 const TABS = ['conciliacion', 'pac'] as const;
@@ -114,7 +115,11 @@ function ReporteFoliosContent() {
   const { get, getNumber, setParams } = useQueryFilters({});
   const defaults = useMemo(() => ({ from: firstOfMonth(), to: todayLocal() }), []);
   const tabParam = get('tab');
-  const activeTab: Tab = isTab(tabParam) ? tabParam : 'conciliacion';
+  // Quien no opera la facturación ni ve comisiones recibe el reporte SIN recibos de
+  // nómina (lo decide el API) y no tiene la consulta directa al PAC, que trae cualquier
+  // CFDI de la cuenta: se avisa arriba y ni se ofrece la pestaña.
+  const canQueryPac = useCanSeePayrollCfdi();
+  const activeTab: Tab = isTab(tabParam) && (tabParam !== 'pac' || canQueryPac) ? tabParam : 'conciliacion';
 
   // Lo APLICADO vive en la URL; los inputs son borrador hasta "Consultar".
   const applied = useMemo<FoliosReportQuery>(() => {
@@ -203,6 +208,11 @@ function ReporteFoliosContent() {
               <p className="text-white/80">
                 CFDI timbrados por día, sucursal y forma de pago, con los tickets de cada global — para conciliar
               </p>
+              {!canQueryPac && (
+                <p className="mt-1 text-sm text-white/80">
+                  Tu consulta muestra los CFDI de venta; no incluye los recibos de nómina de comisiones y bonos.
+                </p>
+              )}
             </div>
             <div className="flex gap-2">
               <Button
@@ -226,7 +236,7 @@ function ReporteFoliosContent() {
         <Tabs value={activeTab} onValueChange={(v) => setParams({ tab: v === 'conciliacion' ? null : v, page: null })}>
           <TabsList>
             <TabsTrigger value="conciliacion">Conciliación (sistema)</TabsTrigger>
-            <TabsTrigger value="pac">Facturama (PAC)</TabsTrigger>
+            {canQueryPac && <TabsTrigger value="pac">Facturama (PAC)</TabsTrigger>}
           </TabsList>
 
           <TabsContent value="conciliacion" className="mt-4 space-y-6">
@@ -512,14 +522,16 @@ function ReporteFoliosContent() {
             </Card>
           </TabsContent>
 
-          <TabsContent value="pac" className="mt-4">
-            <FacturamaCfdisTab
-              dateFrom={applied.startDate}
-              dateTo={applied.endDate}
-              page={pacPage}
-              onPageChange={(next) => setParams({ page: next > 0 ? String(next) : null })}
-            />
-          </TabsContent>
+          {canQueryPac && (
+            <TabsContent value="pac" className="mt-4">
+              <FacturamaCfdisTab
+                dateFrom={applied.startDate}
+                dateTo={applied.endDate}
+                page={pacPage}
+                onPageChange={(next) => setParams({ page: next > 0 ? String(next) : null })}
+              />
+            </TabsContent>
+          )}
         </Tabs>
       </div>
     </div>

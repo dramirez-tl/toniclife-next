@@ -104,16 +104,17 @@ function FacturacionContent() {
                 </div>
                 <p className="text-lg text-white/80">Facturas timbradas en v2 y ventas pendientes de facturar</p>
                 {!canManage && (
-                  <p className="mt-1 text-xs text-white/70">
-                    Modo solo lectura: para facturar necesitas el permiso billing:manage (Contabilidad).
+                  <p className="mt-1 text-sm text-white/80">
+                    Solo consulta: puedes buscar las facturas, ver su detalle y descargar el PDF y el XML. Timbrar, cancelar o corregir lo hace Contabilidad.
                   </p>
                 )}
               </div>
               <div className="flex flex-wrap gap-3">
-                {headerLink('/admin/facturacion/preparacion', 'Preparación fiscal', ClipboardDocumentCheckIcon)}
-                {headerLink('/admin/facturacion/datos-fiscales', 'Datos fiscales', BuildingOfficeIcon)}
+                {/* Lo que es de captura solo se ofrece a quien opera la facturación (billing:manage). */}
+                {canManage && headerLink('/admin/facturacion/preparacion', 'Preparación fiscal', ClipboardDocumentCheckIcon)}
+                {canManage && headerLink('/admin/facturacion/datos-fiscales', 'Datos fiscales', BuildingOfficeIcon)}
                 {headerLink('/admin/facturacion/global', 'Factura global', GlobeAltIcon)}
-                {headerLink('/admin/facturacion/complemento-pago', 'Complemento de pago', DocumentDuplicateIcon)}
+                {canManage && headerLink('/admin/facturacion/complemento-pago', 'Complemento de pago', DocumentDuplicateIcon)}
                 {headerLink('/admin/facturacion/reporte-folios', 'Reporte folios', ChartBarIcon)}
               </div>
             </div>

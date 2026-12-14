@@ -938,7 +938,7 @@ export default function OrderDetailAdminPage() {
                       </Button>
                       {!canManageBilling && (
                         <p className="text-xs text-gray-500">
-                          Solo lectura: para facturar necesitas el permiso billing:manage (Contabilidad).
+                          Solo consulta: la factura la emite Contabilidad.
                         </p>
                       )}
                     </>
@@ -947,12 +947,14 @@ export default function OrderDetailAdminPage() {
                       <p className="text-sm text-gray-500 mb-2">
                         El cliente no tiene datos fiscales registrados
                       </p>
-                      <Link
-                        href="/admin/facturacion/datos-fiscales"
-                        className="text-sm text-[#3E667D] hover:underline"
-                      >
-                        Registrar datos fiscales
-                      </Link>
+                      {canManageBilling && (
+                        <Link
+                          href="/admin/facturacion/datos-fiscales"
+                          className="text-sm text-[#3E667D] hover:underline"
+                        >
+                          Registrar datos fiscales
+                        </Link>
+                      )}
                     </div>
                   )}
                 </div>
