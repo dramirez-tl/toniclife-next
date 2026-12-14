@@ -602,7 +602,7 @@ function GlobalInvoiceContent() {
               )}
             </p>
             <ul className="mt-2 list-disc space-y-1 pl-5">
-              <li>Si la cancelación queda en proceso ante el SAT, todavía NO se emite la nueva: abre la global, usa &quot;Actualizar estatus SAT&quot; y, cuando quede cancelada, vuelve a pulsar Reexpedir.</li>
+              <li>Si la cancelación queda en proceso ante el SAT, todavía NO se emite la nueva: vuelve a pulsar Reexpedir en unos minutos; consulta el estatus ante el SAT (usa 1 timbre) y, si ya quedó cancelada, timbra la nueva.</li>
               <li>Si el PAC rechaza la relación 04, la nueva global se emite sin ella y se te avisa.</li>
             </ul>
           </ConfirmDialog>

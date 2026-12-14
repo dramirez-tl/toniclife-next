@@ -486,7 +486,8 @@ export function useReissueGlobalInvoice() {
       if (result.state === 'waiting_sat') {
         toast.warning(
           result.message ||
-            'El SAT aún no confirma la cancelación 04 de la global: todavía no se emite la nueva. Vuelve a intentar más tarde.',
+            'El SAT aún no confirma la cancelación de la global: todavía no se emite la nueva. Vuelve a pulsar Reexpedir más tarde.',
+          { duration: 15000 },
         );
         return;
       }
