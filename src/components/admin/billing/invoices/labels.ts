@@ -132,6 +132,15 @@ export const GLOBAL_EXCLUSION_LABELS: Record<GlobalExclusionReason, string> = {
   usd: 'Pagado en dólares (no se globaliza)',
 };
 
+/** Por qué un documento de la global actual no entraría a la reexpedida. */
+export function reissueDropLabel(reason: string): string {
+  if (reason === 'sale_cancelled') return 'Venta cancelada';
+  if (reason === 'blocked') return 'Tiene un bloqueo por resolver';
+  if (reason === 'other_payment_form') return 'Cambió su forma de pago: va en la global de esa forma';
+  if (reason === 'not_billable') return 'Ya no es una venta facturable del día';
+  return GLOBAL_EXCLUSION_LABELS[reason as GlobalExclusionReason] ?? reason;
+}
+
 export const GLOBAL_BLOCKER_LABELS: Record<GlobalBlockerCode, string> = {
   nominative_in_progress: 'Factura nominativa en curso',
   tax_unresolved: 'Producto sin regla de IVA',

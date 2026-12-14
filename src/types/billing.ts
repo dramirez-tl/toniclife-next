@@ -297,6 +297,11 @@ export interface InvoiceDetail extends InvoiceSummary {
     uncoveredCount: number | null;
     /** Importe (con IVA) de esas ventas; `null` igual que el conteo. */
     uncoveredTotal: number | null;
+    /**
+     * Con qué quedaría la global si se reexpide hoy. `null` = no está por
+     * reexpedir, ya se reexpidió o no se pudo calcular; ausente = API anterior.
+     */
+    reissuePreview?: GlobalReissuePreview | null;
   } | null;
   ppd: {
     paidAmount: number;
@@ -784,8 +789,24 @@ export interface GlobalPreviewGroup {
 }
 
 /**
+ * Lo que llevaría la global NUEVA al reexpedir: las ventas vigentes del día de
+ * su forma de pago. `dropped` = documentos que la actual declara y la nueva ya
+ * no llevaría (`reason`: `sale_cancelled`, un motivo de exclusión del día,
+ * `blocked`, `other_payment_form` o `not_billable`).
+ */
+export interface GlobalReissuePreview {
+  count: number;
+  total: number;
+  dropped: { documentNumber: string; total: number; reason: string }[];
+  /** Tickets del día con bloqueos: hay que resolverlos antes de timbrar la nueva. */
+  blockers: number;
+}
+
+/**
  * `POST /billing/global-invoices/:id/reissue`. Solo `reissued` trae `invoice`;
- * `waiting_sat` = la cancelación 04 sigue en proceso y todavía no hay global nueva.
+ * `waiting_sat` = la cancelación sigue en proceso y todavía no hay global nueva.
+ * Con la cancelación ya en proceso, la llamada consulta el estatus ante el SAT
+ * (1 timbre, una vez cada 10 min) y timbra la nueva si ya quedó cancelada.
  */
 export interface GlobalReissueResult {
   state: 'reissued' | 'waiting_sat' | 'nothing_to_reissue';

@@ -83,6 +83,7 @@ import {
   CANCELLATION_REASON_INFO,
   PAYMENT_METHOD_LABELS,
   invoiceTypeLabel,
+  reissueDropLabel,
 } from '@/components/admin/billing/invoices/labels';
 
 const RECEIVER_FIELD_PREFIXES = ['Receiver.', 'receiver.'];
@@ -234,6 +235,9 @@ function InvoiceDetailContent({ invoiceId }: { invoiceId: string }) {
   const uncoveredCount = invoice.global?.uncoveredCount ?? 0;
   const uncoveredTotal = invoice.global?.uncoveredTotal ?? null;
   const needsReissue = isGlobal && (invoice.global?.reissueState === 'pending_reissue' || uncoveredCount > 0);
+  // Con qué quedaría la global nueva (importe y tickets) y si su cancelación ya está pedida.
+  const reissuePreview = invoice.global?.reissuePreview ?? null;
+  const cancelPending = invoice.providerStatus === InvoiceStatus.CANCEL_PENDING;
   const errorMapped = invoice.providerErrorMapped;
   const errorText = errorMapped?.message ?? invoice.providerError;
   const errorField = errorMapped?.field ?? null;
@@ -438,7 +442,7 @@ function InvoiceDetailContent({ invoiceId }: { invoiceId: string }) {
             {needsReissue && (
               <Card className="border-purple-200 bg-purple-50" role="status">
                 <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
-                  <div className="text-sm text-purple-900">
+                  <div className="min-w-0 flex-1 text-sm text-purple-900">
                     <p className="font-semibold">
                       {nominativeReleased > 0
                         ? `Tiene ${nominativeReleased} operación(es) facturada(s) nominativamente`
@@ -455,8 +459,45 @@ function InvoiceDetailContent({ invoiceId }: { invoiceId: string }) {
                         ? 'Hay que cancelar esta global con el motivo 04 y reexpedirla sin esos tickets (relación 04).'
                         : 'La reexpedición cancela esta global con el motivo 04 y timbra una nueva con las ventas vigentes del día (relación 04).'}
                     </p>
-                    {!a.canReissue && invoice.providerStatus === InvoiceStatus.CANCEL_PENDING && (
-                      <p className="text-xs">La cancelación está en proceso ante el SAT: usa &quot;Actualizar estatus SAT&quot;; cuando quede cancelada vuelve a pulsar Reexpedir.</p>
+                    {cancelPending && (
+                      <p className="text-xs">
+                        {a.canReissue
+                          ? 'La cancelación ya está solicitada ante el SAT: al pulsar Reexpedir se consulta su estatus (usa 1 timbre, una consulta cada 10 minutos) y, si ya quedó cancelada, se timbra la nueva.'
+                          : 'La cancelación está en proceso ante el SAT: usa "Actualizar estatus SAT"; cuando quede cancelada vuelve a pulsar Reexpedir.'}
+                      </p>
+                    )}
+                    {reissuePreview && (
+                      <div className="mt-3 rounded-lg border border-purple-200 bg-white p-3">
+                        {reissuePreview.count > 0 ? (
+                          <p>
+                            La nueva global saldrá por{' '}
+                            <strong className="text-base">{formatCurrency(reissuePreview.total)}</strong>{' '}
+                            ({reissuePreview.count} {reissuePreview.count === 1 ? 'documento' : 'documentos'}); esta se timbró por{' '}
+                            {formatCurrency(invoice.totals.total)}.
+                          </p>
+                        ) : (
+                          <p>
+                            No queda ninguna venta del día por declarar con esta forma de pago: al reexpedir, esta global
+                            solo queda cancelada y no se timbra una nueva.
+                          </p>
+                        )}
+                        {reissuePreview.dropped.length > 0 && (
+                          <ul className="mt-2 list-disc space-y-0.5 pl-5 text-xs">
+                            {reissuePreview.dropped.map((d) => (
+                              <li key={d.documentNumber}>
+                                Sale <span className="font-mono">{d.documentNumber}</span> · {formatCurrency(d.total)} ·{' '}
+                                {reissueDropLabel(d.reason)}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                        {reissuePreview.blockers > 0 && (
+                          <p className="mt-2 text-xs font-medium text-rose-800">
+                            {reissuePreview.blockers} ticket(s) del día tienen bloqueos: hay que resolverlos antes de que
+                            la nueva global se pueda timbrar.
+                          </p>
+                        )}
+                      </div>
                     )}
                   </div>
                   {canManage && a.canReissue && (
@@ -1137,7 +1178,11 @@ function InvoiceDetailContent({ invoiceId }: { invoiceId: string }) {
         open={reissueOpen}
         onOpenChange={setReissueOpen}
         title="Reexpedir la factura global"
-        description="Se cancela esta global con el motivo 04 y se timbra una nueva del mismo día con las ventas vigentes (sin los tickets facturados nominativamente y con los que faltaban por declarar), con relación 04 a la cancelada."
+        description={
+          cancelPending
+            ? 'La cancelación de esta global ya está solicitada. Se consulta su estatus ante el SAT y, si ya quedó cancelada, se timbra una nueva del mismo día con las ventas vigentes, con relación 04 a la cancelada. Si el SAT todavía no la aplica, no se emite nada y se te avisa.'
+            : 'Se cancela esta global con el motivo 04 y se timbra una nueva del mismo día con las ventas vigentes (sin los tickets facturados nominativamente y con los que faltaban por declarar), con relación 04 a la cancelada.'
+        }
         confirmLabel="Reexpedir"
         confirmText="REEXPEDIR"
         cancelLabel="Volver"
@@ -1154,8 +1199,21 @@ function InvoiceDetailContent({ invoiceId }: { invoiceId: string }) {
             que hoy están fuera de esta global.
           </p>
         )}
+        {reissuePreview && reissuePreview.count > 0 && (
+          <p className="mb-2">
+            La nueva global saldrá por <strong>{formatCurrency(reissuePreview.total)}</strong> ({reissuePreview.count}{' '}
+            {reissuePreview.count === 1 ? 'documento' : 'documentos'}); esta se timbró por {formatCurrency(invoice.totals.total)}.
+          </p>
+        )}
+        {reissuePreview && reissuePreview.count === 0 && (
+          <p className="mb-2">No queda ninguna venta del día por declarar con esta forma de pago: no se timbra una global nueva.</p>
+        )}
         <ul className="list-disc space-y-1 pl-5">
-          <li>Si la cancelación queda en proceso, usa &quot;Actualizar estatus SAT&quot;; cuando quede cancelada vuelve a pulsar Reexpedir.</li>
+          {cancelPending ? (
+            <li>La consulta al SAT usa 1 timbre y se permite una cada 10 minutos por factura.</li>
+          ) : (
+            <li>Si la cancelación queda en proceso, vuelve a pulsar Reexpedir en unos minutos: consulta el estatus ante el SAT (usa 1 timbre) y, si ya quedó cancelada, timbra la nueva.</li>
+          )}
           <li>Si el PAC rechaza la relación 04, la nueva global se emite sin ella y se te avisa.</li>
         </ul>
       </ConfirmDialog>
