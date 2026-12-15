@@ -127,13 +127,19 @@ describe('buildSuccessionFormData', () => {
 
   it('manda lo capturado, sin opcionales vacíos, con la CURP en mayúsculas', () => {
     const form = buildSuccessionFormData(
-      filled({ curp: ' pelr900215mdfrps09 ', email: ' rosa.prueba@ejemplo.test ', firstName: ' Rosa Elena ' }),
+      filled({
+        curp: ' pelr900215mdfrps09 ',
+        email: ' rosa.prueba@ejemplo.test ',
+        firstName: ' Rosa Elena ',
+        confirmNumber: ' #900 123 ',
+      }),
       file,
     );
     expect(form.get('firstName')).toBe('Rosa Elena');
     expect(form.get('curp')).toBe('PELR900215MDFRPS09');
     expect(form.get('email')).toBe('rosa.prueba@ejemplo.test');
     expect(form.get('reasonCode')).toBe('death');
+    expect(form.get('confirmNumber')).toBe('900123');
     expect(form.get('removeAddresses')).toBe('true');
     expect(form.get('sendAccessInvite')).toBe('true');
     expect(form.has('mothersLastName')).toBe(false);

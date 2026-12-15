@@ -144,7 +144,8 @@ export function buildSuccessionFormData(values: SuccessionFormValues, file: File
     ['reasonCode', values.reasonCode],
     ['relationship', values.relationship.trim()],
     ['reason', values.reason.trim()],
-    ['confirmNumber', values.confirmNumber.trim()],
+    // Como lo compara la pantalla (sin espacios ni «#»): el servidor exige el número tal cual.
+    ['confirmNumber', values.confirmNumber.replace(/[\s#]/g, '')],
     ['firstName', values.firstName.trim()],
     ['lastName', values.lastName.trim()],
     ['dateOfBirth', values.dateOfBirth],
