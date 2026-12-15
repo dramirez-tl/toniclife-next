@@ -13,11 +13,12 @@ import {
   selectCustomersError,
   clearError,
 } from '@/store/slices/customersSlice';
-import { selectUserRoles } from '@/store/slices/authSlice';
+import { selectUserPermissions, selectUserRoles } from '@/store/slices/authSlice';
 import type { UpdateCustomerDto } from '@/types/customer';
 import { useActivePriceTypes, useActiveCountries } from '@/hooks/useConfig';
 import { customersService } from '@/services/customers.service';
 import { findPriceTypeIdForCustomerType } from '@/lib/priceType';
+import { canManageSuccession } from '@/lib/customer-succession';
 import { toast } from 'sonner';
 import {
   ArrowLeftIcon,
@@ -32,6 +33,7 @@ import {
   ExclamationTriangleIcon,
   GlobeAltIcon,
   LockOpenIcon,
+  ArrowsRightLeftIcon,
 } from '@heroicons/react/24/outline';
 
 // Lo que cada estado hace HOY en el sistema (pricing.service, enrollment,
@@ -79,7 +81,10 @@ export default function EditarDistribuidorPage() {
   const error = useAppSelector(selectCustomersError);
   // Solo el superadministrador puede dejar el correo vacío (el API lo
   // exige): el distribuidor registra uno al entrar al portal.
-  const isSuperAdmin = useAppSelector(selectUserRoles).includes('super_admin');
+  const roles = useAppSelector(selectUserRoles);
+  const isSuperAdmin = roles.includes('super_admin');
+  // Sucesión de titular (dic-2026): solo con su permiso propio (customers:succession).
+  const canSuccession = canManageSuccession(roles, useAppSelector(selectUserPermissions));
   const { data: priceTypes } = useActivePriceTypes();
 
   const [loadingCustomer, setLoadingCustomer] = useState(true);
@@ -547,6 +552,25 @@ export default function EditarDistribuidorPage() {
               </button>
             </div>
           </div>
+
+          {/* Sucesión de titular (dic-2026): otra persona al frente del mismo número */}
+          {canSuccession && customer.customerType === 'distributor' && (
+            <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+              <h2 className="text-base font-semibold text-gray-900 mb-1">Sucesión de titular</h2>
+              <p className="text-xs text-gray-500 mb-4">
+                Cuando el número pasa a otra persona (defunción del titular u otro motivo sustentado por Jurídico). El
+                número conserva su red, puntos, rango, compras y comisiones; los datos personales, fiscales y de banco y
+                el acceso de la persona anterior salen de la ficha y quedan en el historial. No uses «Editar» para eso.
+              </p>
+              <Link
+                href={`/admin/distribuidores/${id}/sucesion`}
+                className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 rounded-lg text-sm text-gray-700 hover:bg-gray-50"
+              >
+                <ArrowsRightLeftIcon className="h-4 w-4 text-[#3E667D]" />
+                Abrir sucesión de titular
+              </Link>
+            </div>
+          )}
 
           {/* Tipo de cliente */}
           <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
