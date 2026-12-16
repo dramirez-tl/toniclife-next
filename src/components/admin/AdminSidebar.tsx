@@ -307,6 +307,8 @@ const navigation: NavItem[] = [
       // granulares de cursos/materiales del padre), así que el hijo declara
       // sus propios permisos y no hereda los del padre (admin-nav-filter).
       { name: 'WhatsApp', href: '/admin/comercial/whatsapp', permissions: ['comercial'] },
+      // Correo con imagen y botones de descarga (mig 239). Lanzarlo pide además 'email_campaigns:send'.
+      { name: 'Correos', href: '/admin/comercial/correos', permissions: ['comercial', 'email_campaigns:send'] },
       // Reporte de distribuidores (inscritos, activos, calificados, rangos y
       // ventas por periodo): el API acepta 'comercial', 'reports:read' o
       // 'reports:distributors' (mig 174: Call Center y Operaciones ven SOLO
