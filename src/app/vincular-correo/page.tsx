@@ -229,8 +229,10 @@ function EmailLinkSteps({ initial, initialCode }: { initial: PendingEmailLink; i
             </h2>
             <p className="mt-2 text-sm text-gray-600">
               Hola <span className="font-semibold text-primary">{pending.distributorName}</span>
-              {step === 1 || expired ? ', vincula un correo electrónico a tu cuenta de distribuidor' : ', tu número de distribuidor es'}
-              <span className="font-mono font-semibold text-primary"> #{pending.legacyId}</span>.
+              {step === 1 && !expired
+                ? ', vincula un correo electrónico a tu cuenta de distribuidor'
+                : ', tu número de distribuidor es'}{' '}
+              <span className="font-mono font-semibold text-primary">#{pending.legacyId}</span>.
             </p>
           </div>
 
@@ -321,17 +323,17 @@ function EmailLinkSteps({ initial, initialCode }: { initial: PendingEmailLink; i
                       <div className="space-y-2 rounded-2xl border border-green-100 bg-green-50/50 p-4 text-sm text-gray-700">
                         <p>
                           Enviamos un código de 6 dígitos a{' '}
-                          <span className="break-all font-semibold text-primary">{pending.codeSentTo}</span>. Si no lo
+                          <span className="font-semibold text-primary wrap-anywhere">{pending.codeSentTo}</span>. Si no lo
                           ves, búscalo en correo no deseado.
                         </p>
                         <p>
-                          Puedes salir a ver tu correo: si esta pantalla se cierra, vuelve a abrir la página y seguirás
-                          aquí mismo.
+                          Puedes salir a ver tu correo: si esta pantalla se cierra, vuelve a abrir el inicio de sesión
+                          y seguirás aquí mismo.
                         </p>
                       </div>
 
                       <div className="space-y-1.5">
-                        <Label htmlFor="link-code">Código de verificación</Label>
+                        <Label htmlFor="link-code">Código de 6 dígitos</Label>
                         {/* Un solo campo: deja pegar el código y que el teléfono lo sugiera */}
                         <Input
                           id="link-code"
@@ -339,14 +341,13 @@ function EmailLinkSteps({ initial, initialCode }: { initial: PendingEmailLink; i
                           type="text"
                           inputMode="numeric"
                           autoComplete="one-time-code"
-                          placeholder="000000"
                           value={code}
                           onChange={(e) => {
                             setCode(onlyCodeDigits(e.target.value));
                             setCodeError('');
                           }}
                           disabled={isLoading}
-                          className="h-14 text-center font-mono text-2xl font-bold tracking-[0.4em] placeholder:font-normal placeholder:text-gray-300 md:text-2xl"
+                          className="h-14 text-center font-mono text-2xl font-bold tracking-[0.4em] md:text-2xl"
                           aria-invalid={codeError ? true : undefined}
                           aria-describedby={codeError ? 'link-code-error' : undefined}
                         />
