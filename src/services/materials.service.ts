@@ -10,7 +10,8 @@ import type {
   MaterialAccessResult,
 } from '@/types/material';
 
-function uploadToSignedUrl(
+/** Sube un archivo directo al almacén con un enlace firmado. También lo usa Comercial › Correos. */
+export function uploadToSignedUrl(
   uploadUrl: string,
   file: File,
   headers: Record<string, string>,
