@@ -15,6 +15,8 @@ export interface EmailLinkRequired {
   linkToken: string;
   distributorName: string;
   legacyId: string;
+  /** Correo al que ya se le envió un código que sigue vigente: no hay que pedir otro. */
+  codeSentTo?: string;
 }
 
 export interface LinkEmailData {
