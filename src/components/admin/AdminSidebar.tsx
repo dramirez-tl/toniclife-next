@@ -37,6 +37,7 @@ import {
   AcademicCapIcon,
   WrenchScrewdriverIcon,
   TicketIcon,
+  LifebuoyIcon,
 } from '@heroicons/react/24/outline';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { logoutAsync, selectUser, selectUserPermissions } from '@/store/slices/authSlice';
@@ -58,6 +59,8 @@ const navigation: NavItem[] = [
   { name: 'Sucursales', href: '/admin/sucursales', icon: BuildingStorefrontIcon, permissions: ['branches:read', 'config.branches', 'config.branches.read'], hideWhenBranchScoped: true },
   // customers:read (matriz): abre Usuarios solo con la pestaña Distribuidores.
   { name: 'Usuarios', href: '/admin/usuarios', icon: UserGroupIcon, permissions: ['users:read', 'customers:read', 'config.users', 'config.users.read'] },
+  // Soporte de acceso (mig 238): a quién llamar porque no ha podido entrar a su cuenta. Call Center.
+  { name: 'Soporte de acceso', href: '/admin/soporte-acceso', icon: LifebuoyIcon, permissions: ['access_support:manage'] },
   {
     name: 'Productos',
     href: '/admin/productos',
