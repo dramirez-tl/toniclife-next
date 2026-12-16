@@ -37,6 +37,7 @@ import type {
   InvoiceDetail,
   InvoiceFiles,
   InvoiceListQuery,
+  InvoiceReceiverInput,
   InvoiceableSalesQuery,
   PaginatedInvoiceableSales,
   PaginatedInvoices,
@@ -241,7 +242,10 @@ export async function stampInvoice(
   options?: StampInvoiceOptions,
 ): Promise<InvoiceDetail> {
   const qs = toQueryString({ acknowledgeGlobal: options?.acknowledgeGlobal ? true : undefined });
-  const response = await apiClient.post<InvoiceDetail>(`${BASE_URL}/invoices/${id}/stamp${qs}`);
+  const response = await apiClient.post<InvoiceDetail>(
+    `${BASE_URL}/invoices/${id}/stamp${qs}`,
+    options?.receiver ? { receiver: options.receiver } : undefined,
+  );
   return response.data;
 }
 
@@ -278,9 +282,15 @@ export async function cancelInvoice(id: string, data: CancelInvoiceDto): Promise
   return response.data;
 }
 
-/** Sustitución: nueva con relación 04 + cancelación 01 de la original (§5.5). */
-export async function replaceInvoice(id: string): Promise<ReplaceInvoiceResult> {
-  const response = await apiClient.post<ReplaceInvoiceResult>(`${BASE_URL}/invoices/${id}/replace`);
+/**
+ * Sustitución: nueva con relación 04 + cancelación 01 de la original (§5.5).
+ * `receiver` solo en una factura «a otro nombre»: sus datos corregidos.
+ */
+export async function replaceInvoice(id: string, receiver?: InvoiceReceiverInput): Promise<ReplaceInvoiceResult> {
+  const response = await apiClient.post<ReplaceInvoiceResult>(
+    `${BASE_URL}/invoices/${id}/replace`,
+    receiver ? { receiver } : undefined,
+  );
   return response.data;
 }
 

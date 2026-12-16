@@ -131,6 +131,16 @@ export interface InvoiceItemDto {
   posSaleId: string | null;
 }
 
+/** Receptor de UNA factura «a otro nombre»: viaja con ella y no toca la ficha del cliente. */
+export interface InvoiceReceiverInput {
+  rfc: string;
+  legalName: string;
+  fiscalRegime: string;
+  postalCode: string;
+  cfdiUse?: string | null;
+  email?: string | null;
+}
+
 /** Fila del listado `GET /billing/invoices` (contrato §7.1). */
 export interface InvoiceSummary {
   id: string;
@@ -171,6 +181,8 @@ export interface InvoiceSummary {
   cancellationRequestedAt: string | null;
   satCancellationStatus: string | null;
   providerError: string | null;
+  /** Solo «a otro nombre»: lo que se capturó para esta factura. Un API anterior no lo manda. */
+  capturedReceiver?: InvoiceReceiverInput | null;
 }
 
 export interface InvoiceTotalsByRate {
@@ -412,6 +424,8 @@ export type ReplaceInvoiceResult = InvoiceDetail & {
 export interface StampInvoiceOptions {
   /** El ticket está en una global viva y el usuario reconoció los 3 pasos (§5.3.7). */
   acknowledgeGlobal?: boolean;
+  /** Factura «a otro nombre»: los datos corregidos, solo para ella. */
+  receiver?: InvoiceReceiverInput;
 }
 
 /** `GET /billing/invoices/:id/files` (URLs firmadas; `null` con storage local). */
