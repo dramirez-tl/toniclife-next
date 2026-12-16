@@ -13,6 +13,7 @@ import {
 } from '@/services/auth.service';
 import { AxiosError } from 'axios';
 import { requestSessionFromOtherTabs } from '@/lib/session-sync';
+import { clearPendingEmailLink, savePendingEmailLink } from '@/lib/email-link-pending';
 
 // Types
 export interface AuthState {
@@ -51,19 +52,6 @@ const getErrorMessage = (error: unknown): string => {
     return error.message;
   }
   return 'Error desconocido';
-};
-
-// SessionStorage key for emailLinkRequired (survives full-page navigations)
-const EMAIL_LINK_KEY = 'emailLinkRequired';
-
-const getStoredEmailLink = (): EmailLinkRequired | null => {
-  if (typeof window === 'undefined') return null;
-  try {
-    const stored = sessionStorage.getItem(EMAIL_LINK_KEY);
-    return stored ? JSON.parse(stored) : null;
-  } catch {
-    return null;
-  }
 };
 
 // Initial state
@@ -280,7 +268,7 @@ const authSlice = createSlice({
     },
     clearEmailLinkRequired: (state) => {
       state.emailLinkRequired = null;
-      try { sessionStorage.removeItem(EMAIL_LINK_KEY); } catch {}
+      clearPendingEmailLink();
     },
   },
   extraReducers: (builder) => {
@@ -316,14 +304,14 @@ const authSlice = createSlice({
           state.emailLinkRequired = action.payload;
           state.isAuthenticated = false;
           state.user = null;
-          // Persist so it survives full-page navigation
-          try { sessionStorage.setItem(EMAIL_LINK_KEY, JSON.stringify(action.payload)); } catch {}
+          // Sobrevive a la navegación y, con el código enviado, a que se cierre la pantalla
+          savePendingEmailLink(action.payload);
         } else {
           // Login normal exitoso
           state.user = action.payload.user;
           state.isAuthenticated = true;
           state.emailLinkRequired = null;
-          try { sessionStorage.removeItem(EMAIL_LINK_KEY); } catch {}
+          clearPendingEmailLink();
         }
       })
       .addCase(loginAsync.rejected, (state, action) => {

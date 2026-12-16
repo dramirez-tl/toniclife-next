@@ -1079,6 +1079,7 @@
   "auth": {
     "secureAccess": "Acceso seguro",
     "storeNotice": "La tienda en línea es exclusiva para distribuidores: inicia sesión con tu cuenta para ver tus precios y comprar. Al entrar regresas a donde estabas.",
+    "emailCodeNotice": "Ya tenemos tu código. Entra con tu número de distribuidor y tu contraseña, y lo verás escrito en la siguiente pantalla.",
     "title": "Iniciar sesión",
     "subtitle": "Ingresa con tus credenciales autorizadas para acceder a la plataforma.",
     "identifierLabel": "Número de distribuidor o correo",

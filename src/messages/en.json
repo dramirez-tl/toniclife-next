@@ -1079,6 +1079,7 @@
   "auth": {
     "secureAccess": "Secure access",
     "storeNotice": "The online store is exclusive to distributors: sign in with your account to see your prices and buy. After signing in you return to where you were.",
+    "emailCodeNotice": "We have your code. Sign in with your distributor number and password, and it will already be filled in on the next screen.",
     "title": "Sign in",
     "subtitle": "Sign in with your authorized credentials to access the platform.",
     "identifierLabel": "Distributor number or email",

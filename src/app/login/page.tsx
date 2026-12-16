@@ -26,6 +26,11 @@ import { DEFAULT_LOCALE, countryMeta, localeCountry, localeLanguage } from '@/i1
 import { getStoredLocale, setStoredLocale } from '@/lib/store-locale';
 import { postLoginPath } from '@/lib/auth-area';
 import { readLoginPrefill } from '@/lib/login-prefill';
+import {
+  readKeptEmailLinkCode,
+  readPendingEmailLink,
+  shouldResumeEmailLink,
+} from '@/lib/email-link-pending';
 import { googleLinkStep, signupCountry } from '@/lib/public-signup';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import {
@@ -43,6 +48,7 @@ import {
   selectAuthError,
   selectEmailLinkRequired,
   clearError,
+  clearEmailLinkRequired,
   setUser,
 } from '@/store/slices/authSlice';
 
@@ -90,8 +96,17 @@ export default function LoginPage() {
   // Llega con el número o el correo ya conocido (`/login#u=…`, p. ej. desde el aviso del
   // portal anterior): se deja escrito y el cursor pasa a la contraseña. El dato se quita
   // de la barra de direcciones al leerlo (ver lib/login-prefill.ts).
+  //
+  // Si ya se le envió el código para vincular su correo (primer acceso), no se le pide
+  // entrar otra vez: regresa a escribirlo (ver lib/email-link-pending.ts).
+  const [hasEmailCode, setHasEmailCode] = useState(false);
   useEffect(() => {
     const prefill = readLoginPrefill(window.location.hash);
+    if (shouldResumeEmailLink(readPendingEmailLink(), prefill)) {
+      window.location.replace('/vincular-correo');
+      return;
+    }
+    setHasEmailCode(!!readKeptEmailLinkCode());
     if (!prefill) return;
     setFormData((current) => (current.identifier ? current : { ...current, identifier: prefill }));
     window.history.replaceState(null, '', window.location.pathname + window.location.search);
@@ -161,6 +176,7 @@ export default function LoginPage() {
   /** Sesión ya creada por el API (Google): guardar en Redux y entrar a su sitio. */
   const finishLogin = (user: UserResponse, created = false) => {
     dispatch(setUser(user));
+    dispatch(clearEmailLinkRequired());
     toast.success(created ? t('signup.created') : t('toast.welcome'));
     navigateAfterLogin(user);
   };
@@ -300,6 +316,14 @@ export default function LoginPage() {
             <Suspense fallback={null}>
               <StoreLoginNotice text={t('storeNotice')} />
             </Suspense>
+            {hasEmailCode && (
+              <div
+                role="status"
+                className="mx-auto mt-4 max-w-md rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-left text-sm text-primary"
+              >
+                {t('emailCodeNotice')}
+              </div>
+            )}
           </div>
 
           <Card className="rounded-3xl border border-gray-100 bg-white/95 shadow-2xl shadow-gray-200/70 backdrop-blur">
