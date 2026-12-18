@@ -25,12 +25,14 @@ import type {
   ManualInvoiceRequest,
   ManualFreeInvoiceRequest,
   InvoiceListQuery,
+  InvoiceReceiverInput,
   InvoiceableSalesQuery,
   PersonType,
   ReadinessCustomersQuery,
   ReadinessProductsQuery,
   ResolveAmbiguousDto,
   SatCodeKind,
+  StampInvoiceOptions,
   UpdateBranchFiscalDto,
   UpdateEmitterDto,
   UpdatePaymentMethodFiscalDto,
@@ -218,8 +220,8 @@ export function useCreateInvoice() {
 export function useStampInvoice() {
   const invalidate = useInvalidateInvoices();
   return useMutation({
-    mutationFn: ({ id, acknowledgeGlobal }: { id: string; acknowledgeGlobal?: boolean }) =>
-      billingService.stampInvoice(id, { acknowledgeGlobal }),
+    mutationFn: ({ id, acknowledgeGlobal, receiver }: { id: string } & StampInvoiceOptions) =>
+      billingService.stampInvoice(id, { acknowledgeGlobal, receiver }),
     onSuccess: (invoice) => {
       invalidate(invoice.id);
       if (invoice.providerStatus === 'stamped') {
@@ -331,7 +333,8 @@ export function useCancelInvoice() {
 export function useReplaceInvoice() {
   const invalidate = useInvalidateInvoices();
   return useMutation({
-    mutationFn: (id: string) => billingService.replaceInvoice(id),
+    mutationFn: ({ id, receiver }: { id: string; receiver?: InvoiceReceiverInput }) =>
+      billingService.replaceInvoice(id, receiver),
     onSuccess: (result) => {
       invalidate(result.id);
       invalidate(result.previousInvoiceId);
