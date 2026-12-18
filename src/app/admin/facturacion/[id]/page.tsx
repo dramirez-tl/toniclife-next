@@ -77,6 +77,13 @@ import { InvoiceStatusBadge, InvoiceTypeBadge, SatStatusBadge } from '@/componen
 import { CancelInvoiceDialog, isCancellationRejected } from '@/components/admin/billing/invoices/CancelInvoiceDialog';
 import { AmbiguousStampCard } from '@/components/admin/billing/invoices/AmbiguousStampCard';
 import { SendInvoiceEmailDialog } from '@/components/admin/billing/invoices/SendInvoiceEmailDialog';
+import { OtherNameReceiverFields } from '@/components/admin/billing/invoices/OtherNameReceiverFields';
+import {
+  otherNameFormFrom,
+  otherNameProblem,
+  otherNameReceiver,
+  type OtherNameForm,
+} from '@/components/admin/billing/invoices/other-name-receiver';
 import { useCustomerFiscalEditor } from '@/components/admin/billing/invoices/useCustomerFiscalEditor';
 import { useBranchTimezone, formatIsoDate } from '@/components/admin/billing/invoices/useBranchTimezone';
 import {
@@ -186,6 +193,8 @@ function InvoiceDetailContent({ invoiceId }: { invoiceId: string }) {
   const [ackGlobalInvoiceId, setAckGlobalInvoiceId] = useState<string | null>(null);
   const [emailOpen, setEmailOpen] = useState(false);
   const [replaceOpen, setReplaceOpen] = useState(false);
+  // Factura «a otro nombre»: sus datos, para corregirlos al reintentar o al sustituir.
+  const [otherName, setOtherName] = useState<OtherNameForm | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [refreshOpen, setRefreshOpen] = useState(false);
   const [forceRefresh, setForceRefresh] = useState(false);
@@ -225,6 +234,7 @@ function InvoiceDetailContent({ invoiceId }: { invoiceId: string }) {
   }
 
   const a = invoice.actions;
+  const captured = invoice.capturedReceiver ?? null;
   const isGlobal = invoice.invoiceType === 'global';
   const isPaymentComplement = invoice.invoiceType === 'payment';
   const discardPending = discardGlobal.isPending || discardOther.isPending;
@@ -271,6 +281,19 @@ function InvoiceDetailContent({ invoiceId }: { invoiceId: string }) {
     }
   };
 
+  /** Cada apertura parte de lo que guarda la factura, no de lo que se haya quedado a medias. */
+  const resetOtherName = () => setOtherName(captured ? otherNameFormFrom(captured) : null);
+  const openStamp = () => {
+    resetOtherName();
+    setStampOpen(true);
+  };
+  const openReplace = () => {
+    resetOtherName();
+    setReplaceOpen(true);
+  };
+  const receiver = otherName ? otherNameReceiver(otherName) : undefined;
+  const receiverIncomplete = !!otherName && otherNameProblem(otherName) !== null;
+
   /**
    * (Re)timbrado. Si el ticket está en una global viva el API responde 409
    * `CFDI_IN_GLOBAL`: se abre la confirmación de 3 pasos y, si el usuario
@@ -278,7 +301,7 @@ function InvoiceDetailContent({ invoiceId }: { invoiceId: string }) {
    */
   const stampNow = async (acknowledgeGlobal: boolean) => {
     try {
-      await stamp.mutateAsync({ id: invoice.id, acknowledgeGlobal });
+      await stamp.mutateAsync({ id: invoice.id, acknowledgeGlobal, receiver });
       setStampOpen(false);
       setAckGlobalOpen(false);
     } catch (err) {
@@ -412,9 +435,17 @@ function InvoiceDetailContent({ invoiceId }: { invoiceId: string }) {
                         {errorMapped?.providerCode && <Badge variant="outline">Código PAC {errorMapped.providerCode}</Badge>}
                       </div>
                       {receiverError && canManage && invoice.customerId && (
-                        <Button variant="outline" size="sm" className="mt-3" onClick={openFiscal} disabled={fiscalEditor.isLoading}>
-                          Corregir datos fiscales del cliente
-                        </Button>
+                        captured ? (
+                          a.canStamp && (
+                            <Button variant="outline" size="sm" className="mt-3" onClick={openStamp} disabled={stamp.isPending}>
+                              Corregir los datos de esta factura
+                            </Button>
+                          )
+                        ) : (
+                          <Button variant="outline" size="sm" className="mt-3" onClick={openFiscal} disabled={fiscalEditor.isLoading}>
+                            Corregir datos fiscales del cliente
+                          </Button>
+                        )
                       )}
                     </div>
                   </div>
@@ -526,12 +557,18 @@ function InvoiceDetailContent({ invoiceId }: { invoiceId: string }) {
               <CardContent className="p-6">
                 <div className="mb-4 flex items-center justify-between">
                   <h2 className="text-lg font-semibold text-gray-900">Receptor</h2>
-                  {canManage && invoice.customerId && a.canStamp && (
+                  {canManage && invoice.customerId && a.canStamp && !captured && (
                     <Button variant="ghost" size="sm" onClick={openFiscal} disabled={fiscalEditor.isLoading}>
                       Editar datos fiscales
                     </Button>
                   )}
                 </div>
+                {captured && (
+                  <p className="mb-4 rounded-lg bg-muted p-3 text-sm text-muted-foreground">
+                    <span className="font-medium text-foreground">Facturada a otro nombre.</span> Estos datos se capturaron en
+                    la caja solo para esta factura; los datos fiscales del cliente de la compra no se tocaron.
+                  </p>
+                )}
                 <div className="grid gap-4 md:grid-cols-2">
                   <Field label="Razón social" value={invoice.receiver.name} />
                   <Field label="RFC" value={invoice.receiver.rfc} mono />
@@ -878,7 +915,7 @@ function InvoiceDetailContent({ invoiceId }: { invoiceId: string }) {
                 ) : (
                   <div className="space-y-2">
                     {a.canStamp && (
-                      <Button className="w-full" onClick={() => setStampOpen(true)} disabled={stamp.isPending}>
+                      <Button className="w-full" onClick={openStamp} disabled={stamp.isPending}>
                         <CheckCircleIcon className="h-5 w-5" aria-hidden />
                         {invoice.providerStatus === InvoiceStatus.PENDING ? 'Timbrar' : 'Reintentar timbrado'}
                       </Button>
@@ -890,7 +927,7 @@ function InvoiceDetailContent({ invoiceId }: { invoiceId: string }) {
                       </Button>
                     )}
                     {a.canReplace && (
-                      <Button variant="outline" className="w-full" onClick={() => setReplaceOpen(true)} disabled={replace.isPending}>
+                      <Button variant="outline" className="w-full" onClick={openReplace} disabled={replace.isPending}>
                         <ArrowsRightLeftIcon className="h-5 w-5" aria-hidden />
                         Sustituir
                       </Button>
@@ -1050,14 +1087,33 @@ function InvoiceDetailContent({ invoiceId }: { invoiceId: string }) {
         open={stampOpen}
         onOpenChange={setStampOpen}
         title={invoice.providerStatus === InvoiceStatus.PENDING ? 'Timbrar factura' : 'Reintentar timbrado'}
-        description="Se reconstruye el CFDI con los datos fiscales actuales y se envía al PAC. Consume un timbre si el SAT lo acepta."
+        description={
+          otherName
+            ? 'Se reconstruye el CFDI con los datos de abajo y se envía al PAC. Consume un timbre si el SAT lo acepta.'
+            : 'Se reconstruye el CFDI con los datos fiscales actuales y se envía al PAC. Consume un timbre si el SAT lo acepta.'
+        }
         confirmLabel="Timbrar"
         isPending={stamp.isPending}
+        disabled={receiverIncomplete}
+        contentClassName={otherName ? 'max-h-[90vh] overflow-y-auto sm:max-w-lg' : undefined}
         onConfirm={() => stampNow(false)}
       >
+        {otherName && (
+          <div className="mb-3">
+            <OtherNameReceiverFields
+              value={otherName}
+              onChange={(patch) => setOtherName((f) => (f ? { ...f, ...patch } : f))}
+              disabled={stamp.isPending}
+            />
+          </div>
+        )}
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-lg bg-gray-50 p-3 text-sm">
-          <dt className="text-gray-500">Receptor</dt>
-          <dd>{invoice.receiver.name ?? '—'} ({invoice.receiver.rfc ?? '—'})</dd>
+          {!otherName && (
+            <>
+              <dt className="text-gray-500">Receptor</dt>
+              <dd>{invoice.receiver.name ?? '—'} ({invoice.receiver.rfc ?? '—'})</dd>
+            </>
+          )}
           <dt className="text-gray-500">Total</dt>
           <dd className="font-semibold">{formatCurrency(invoice.total)}</dd>
         </dl>
@@ -1104,23 +1160,40 @@ function InvoiceDetailContent({ invoiceId }: { invoiceId: string }) {
         open={replaceOpen}
         onOpenChange={setReplaceOpen}
         title={`Sustituir factura ${invoice.folioDisplay}`}
-        description="Para corregir RFC o razón social. Se timbra una factura NUEVA con relación 04 usando los datos fiscales actuales del cliente y después se solicita la cancelación 01 de esta."
+        description={
+          otherName
+            ? 'Para corregir RFC o razón social. Se timbra una factura NUEVA con relación 04 usando los datos de abajo y después se solicita la cancelación 01 de esta.'
+            : 'Para corregir RFC o razón social. Se timbra una factura NUEVA con relación 04 usando los datos fiscales actuales del cliente y después se solicita la cancelación 01 de esta.'
+        }
         confirmLabel="Sustituir"
         confirmText="SUSTITUIR"
         destructive
         isPending={replace.isPending}
+        disabled={receiverIncomplete}
+        contentClassName={otherName ? 'max-h-[90vh] overflow-y-auto sm:max-w-lg' : undefined}
         onConfirm={() =>
           run(
             async () => {
-              const result = await replace.mutateAsync(invoice.id);
+              const result = await replace.mutateAsync({ id: invoice.id, receiver });
               router.push(`/admin/facturacion/${result.id}`);
             },
             () => setReplaceOpen(false),
           )
         }
       >
+        {otherName && (
+          <div className="mb-3">
+            <OtherNameReceiverFields
+              value={otherName}
+              onChange={(patch) => setOtherName((f) => (f ? { ...f, ...patch } : f))}
+              disabled={replace.isPending}
+            />
+          </div>
+        )}
         <ol className="list-decimal space-y-1 pl-5">
-          <li>Corrige antes los datos fiscales del cliente (Preparación fiscal o &quot;Editar datos fiscales&quot;).</li>
+          {!otherName && (
+            <li>Corrige antes los datos fiscales del cliente (Preparación fiscal o &quot;Editar datos fiscales&quot;).</li>
+          )}
           <li>Se emite la sustituta (consume un timbre).</li>
           <li>Se cancela esta con motivo 01; si el PAC falla, quedará marcada &quot;falta cancelar&quot; para reintentar.</li>
         </ol>
