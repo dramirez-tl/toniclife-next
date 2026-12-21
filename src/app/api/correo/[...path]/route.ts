@@ -10,8 +10,8 @@ import { storefrontApiBase } from '@/lib/storefront/server';
 export const dynamic = 'force-dynamic';
 
 const UUID = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-/** Nada más puede pasar por aquí. */
-const READ = new RegExp(`^(?:d/${UUID}/\\d|imagen/${UUID}|baja/${UUID})$`, 'i');
+/** Nada más puede pasar por aquí. `imagen/<id>/<n>` es una franja de la imagen: así sale cuando trae botones dibujados. */
+const READ = new RegExp(`^(?:d/${UUID}/\\d|imagen/${UUID}(?:/\\d)?|baja/${UUID})$`, 'i');
 const WRITE = new RegExp(`^baja/${UUID}$`, 'i');
 const PASSED_HEADERS = ['content-type', 'cache-control', 'location', 'cross-origin-resource-policy'];
 const TIMEOUT_MS = 15_000;

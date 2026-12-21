@@ -37,6 +37,13 @@ describe('/api/correo', () => {
     expect(await response.text()).toBe('bytes');
   });
 
+  it('entrega cada franja de la imagen por su número', async () => {
+    const api = stubApi(new Response('franja', { headers: { 'Content-Type': 'image/jpeg' } }));
+    const response = await call(GET, `imagen/${ID}/3`);
+    expect(await response.text()).toBe('franja');
+    expect(api.mock.calls[0][0]).toMatch(new RegExp(`/public/correos/imagen/${ID}/3$`));
+  });
+
   it('la baja de un clic llega como POST', async () => {
     const api = stubApi(new Response('ok'));
     expect((await call(POST, `baja/${ID}`)).status).toBe(200);
@@ -45,7 +52,7 @@ describe('/api/correo', () => {
 
   it('no deja pasar ninguna otra ruta al servidor', async () => {
     const api = stubApi(new Response('x'));
-    for (const path of ['eventos', `d/${ID}`, `d/${ID}/10`, 'imagen/../../users', `baja/${ID}/x`, `d/${ID}/1?x`]) {
+    for (const path of ['eventos', `d/${ID}`, `d/${ID}/10`, 'imagen/../../users', `imagen/${ID}/10`, `imagen/${ID}/x`, `baja/${ID}/x`, `d/${ID}/1?x`]) {
       expect((await call(GET, path)).status).toBe(404);
     }
     for (const path of ['eventos', `d/${ID}/1`, `imagen/${ID}`]) {

@@ -22,10 +22,9 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { useLaunchEmailCampaign, useSendEmailCampaignTest } from '@/hooks/useEmailCampaigns';
-import { hasAnyPermission } from '@/lib/admin-nav-filter';
 import { apiErrorMessage } from '@/lib/api-error';
 import {
-  CAMPAIGN_SEND_PERMISSION,
+  canSendCampaigns,
   SPEED_OPTIONS,
   centralToIso,
   dateTimeLabel,
@@ -36,7 +35,7 @@ import {
   parseEmails,
 } from '@/lib/email-campaign';
 import { useAppSelector } from '@/store/hooks';
-import { selectUser, selectUserPermissions } from '@/store/slices/authSlice';
+import { selectUser, selectUserPermissions, selectUserRoles } from '@/store/slices/authSlice';
 import type { EmailAudiencePreview, EmailCampaignDetail } from '@/types/emailCampaign';
 
 /** Sin el aviso de rebotes conectado el servidor no acepta envíos más grandes. */
@@ -62,7 +61,7 @@ export function SendCard({
   flush: () => Promise<void>;
 }) {
   const user = useAppSelector(selectUser);
-  const canSend = hasAnyPermission(useAppSelector(selectUserPermissions), [CAMPAIGN_SEND_PERMISSION]);
+  const canSend = canSendCampaigns(useAppSelector(selectUserRoles), useAppSelector(selectUserPermissions));
   const [testTo, setTestTo] = useState(user?.email ?? '');
   const [scheduled, setScheduled] = useState('');
   const [confirming, setConfirming] = useState(false);
