@@ -8,6 +8,7 @@ import {
   formKey,
   formProblem,
   isoToCentralInput,
+  leftOut,
   localPreview,
   minutesToSend,
   parseEmails,
@@ -94,6 +95,26 @@ describe('envío', () => {
         excluded: { noEmail: 1645, badEmail: 0, optedOut: 2 },
       }),
     ).toEqual(['1,645 sin correo registrado', '2 que pidieron no recibirlos o cuyo correo rebotó']);
+  });
+  it('primero dice cuántos no han confirmado su correo: es el grupo más grande', () => {
+    expect(
+      excludedLines({
+        total: 909,
+        byCountry: [],
+        extra: 1,
+        monthlyRemaining: 30000,
+        excluded: { noEmail: 1620, badEmail: 0, optedOut: 2, unconfirmed: 12194 },
+      }),
+    ).toEqual([
+      '12,194 que no han confirmado su correo',
+      '1,620 sin correo registrado',
+      '2 que pidieron no recibirlos o cuyo correo rebotó',
+    ]);
+  });
+  it('separa a los que quedaron fuera de un envío por no tener su correo confirmado', () => {
+    expect(leftOut({ skipped: 12382, unconfirmed: 11442 })).toEqual({ unconfirmed: 11442, optedOut: 940 });
+    // Un API anterior a la regla no manda el dato.
+    expect(leftOut({ skipped: 940 })).toEqual({ unconfirmed: 0, optedOut: 940 });
   });
   it('porcentajes chicos con un decimal', () => {
     expect([percentLabel(0, 0), percentLabel(1, 100), percentLabel(25, 100)]).toEqual(['0 %', '1.0 %', '25 %']);

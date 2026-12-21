@@ -13,6 +13,7 @@ import {
   dateTimeLabel,
   durationLabel,
   formatCount,
+  leftOut,
   minutesToSend,
   percentLabel,
 } from '@/lib/email-campaign';
@@ -48,6 +49,7 @@ export function CampaignResults({ campaign }: { campaign: EmailCampaignDetail })
   const canSend = canSendCampaigns(useAppSelector(selectUserRoles), useAppSelector(selectUserPermissions));
   const move = useMoveEmailCampaign(campaign.id);
   const processed = stats.total - stats.pending;
+  const out = leftOut(stats);
 
   const run = async (action: 'pause' | 'resume' | 'cancel') => {
     if (
@@ -116,6 +118,12 @@ export function CampaignResults({ campaign }: { campaign: EmailCampaignDetail })
                   style={{ width: `${stats.total ? (processed * 100) / stats.total : 0}%` }}
                 />
               </div>
+              {status === 'paused' && stats.pending > 0 && (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  Faltan {formatCount(stats.pending)} personas. Al seguir, solo se les envía a quienes ya confirmaron su
+                  correo; los demás quedan fuera.
+                </p>
+              )}
               {status === 'sending' && stats.pending > 0 && (
                 <p className="mt-2 text-sm text-muted-foreground">
                   Faltan {formatCount(stats.pending)} personas, unos{' '}
@@ -131,7 +139,10 @@ export function CampaignResults({ campaign }: { campaign: EmailCampaignDetail })
                   </>
                 )}
                 {stats.failed > 0 && <Row label="No se pudieron enviar" value={stats.failed} />}
-                {stats.skipped > 0 && <Row label="Se dieron de baja antes de que les tocara" value={stats.skipped} />}
+                {out.unconfirmed > 0 && <Row label="No se les envió: no han confirmado su correo" value={out.unconfirmed} />}
+                {out.optedOut > 0 && (
+                  <Row label="Se dieron de baja o su correo rebotó antes de que les tocara" value={out.optedOut} />
+                )}
                 <Row label="Pidieron no recibir más" value={stats.unsubscribed} />
               </dl>
               {!campaign.tracksDelivery && (
