@@ -6,10 +6,9 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useMoveEmailCampaign } from '@/hooks/useEmailCampaigns';
-import { hasAnyPermission } from '@/lib/admin-nav-filter';
 import { apiErrorMessage } from '@/lib/api-error';
 import {
-  CAMPAIGN_SEND_PERMISSION,
+  canSendCampaigns,
   STATUS,
   dateTimeLabel,
   durationLabel,
@@ -19,7 +18,7 @@ import {
 } from '@/lib/email-campaign';
 import { confirmAction } from '@/lib/utils';
 import { useAppSelector } from '@/store/hooks';
-import { selectUserPermissions } from '@/store/slices/authSlice';
+import { selectUserPermissions, selectUserRoles } from '@/store/slices/authSlice';
 import type { EmailCampaignDetail } from '@/types/emailCampaign';
 import { CorreosShell } from './CorreosShell';
 import { EmailPreview } from './EmailPreview';
@@ -46,7 +45,7 @@ function Row({ label, value, note }: { label: string; value: number; note?: stri
 
 export function CampaignResults({ campaign }: { campaign: EmailCampaignDetail }) {
   const { stats, status } = campaign;
-  const canSend = hasAnyPermission(useAppSelector(selectUserPermissions), [CAMPAIGN_SEND_PERMISSION]);
+  const canSend = canSendCampaigns(useAppSelector(selectUserRoles), useAppSelector(selectUserPermissions));
   const move = useMoveEmailCampaign(campaign.id);
   const processed = stats.total - stats.pending;
 

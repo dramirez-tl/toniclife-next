@@ -1,5 +1,6 @@
 // email-campaign.ts - Reglas puras de la pantalla Comercial › Correos.
 
+import { hasAnyPermission } from '@/lib/admin-nav-filter';
 import { CDMX_TZ } from '@/lib/api-error';
 import type {
   EmailAudiencePreview,
@@ -9,6 +10,14 @@ import type {
 } from '@/types/emailCampaign';
 
 export const CAMPAIGN_SEND_PERMISSION = 'email_campaigns:send';
+
+/**
+ * Quién ve «Enviar», «Seguir enviando», «Pausar» y «Cancelar envío». El rol super_admin
+ * pasa siempre, igual que en el API y en el resto del panel, aunque no traiga el permiso.
+ */
+export function canSendCampaigns(roles: readonly string[], permissions: string[]): boolean {
+  return roles.includes('super_admin') || hasAnyPermission(permissions, [CAMPAIGN_SEND_PERMISSION]);
+}
 export const MAX_BUTTONS = 3;
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 export const MAX_FILE_BYTES = 150 * 1024 * 1024;

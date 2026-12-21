@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buttonFile,
+  canSendCampaigns,
   centralToIso,
   durationLabel,
   excludedLines,
@@ -101,5 +102,22 @@ describe('envío', () => {
     expect(localPreview('<img src="https://www.ejemplo.mx/api/correo/imagen/1?v=2">')).toBe(
       '<img src="/api/correo/imagen/1?v=2">',
     );
+  });
+});
+
+describe('canSendCampaigns', () => {
+  it('deja enviar a quien trae el permiso de envío', () => {
+    expect(canSendCampaigns(['administrador'], ['email_campaigns:read', 'email_campaigns:send'])).toBe(true);
+    expect(canSendCampaigns(['comercial'], ['email_campaigns:*'])).toBe(true);
+  });
+
+  it('deja enviar al super_admin aunque su rol no traiga el permiso', () => {
+    expect(canSendCampaigns(['super_admin'], ['email_campaigns:read'])).toBe(true);
+    expect(canSendCampaigns(['super_admin'], [])).toBe(true);
+  });
+
+  it('no deja enviar a quien solo puede preparar el correo', () => {
+    expect(canSendCampaigns(['comercial'], ['email_campaigns:read', 'email_campaigns:manage'])).toBe(false);
+    expect(canSendCampaigns([], [])).toBe(false);
   });
 });
