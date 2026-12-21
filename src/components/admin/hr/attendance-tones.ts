@@ -9,7 +9,9 @@ import {
   DocumentCheckIcon,
   EllipsisHorizontalCircleIcon,
   ExclamationCircleIcon,
+  ExclamationTriangleIcon,
   FlagIcon,
+  MinusCircleIcon,
   MoonIcon,
   SunIcon,
   XCircleIcon,
@@ -28,6 +30,21 @@ export const CALENDAR_TONE_STYLES: Record<
     text: 'text-emerald-700',
     pill: 'bg-emerald-100 text-emerald-800',
     icon: CheckCircleIcon,
+  },
+  // Semáforo de la jornada en el calendario del expediente (el verde es `ok`):
+  // amarillo = casi completa, rojo = corta. El icono no es el del retardo ni el
+  // de la falta, para que no se confundan donde solo caben color e icono.
+  partial: {
+    cell: 'border-amber-200 bg-amber-50 hover:bg-amber-100',
+    text: 'text-amber-800',
+    pill: 'bg-amber-100 text-amber-900',
+    icon: MinusCircleIcon,
+  },
+  short: {
+    cell: 'border-red-200 bg-red-50 hover:bg-red-100',
+    text: 'text-red-700',
+    pill: 'bg-red-100 text-red-800',
+    icon: ExclamationTriangleIcon,
   },
   late: {
     cell: 'border-amber-200 bg-amber-50 hover:bg-amber-100',

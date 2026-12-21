@@ -265,71 +265,98 @@ export function parseDays(text: string): number | null {
 // Saldo de un periodo
 // ---------------------------------------------------------------------------
 
+// Pedido de Sistemas (21-dic-2026): RRHH captura lo que trae su control, el TOTAL
+// de días del periodo y cuántos LE QUEDAN por disfrutar. Antes se pedían los «ya
+// disfrutados» de antes del sistema y era fácil contar dos veces las vacaciones
+// que ya estaban registradas aquí. Lo tomado antes del sistema ahora se calcula:
+// total − registrados en el sistema − lo que le queda.
+
 export interface BalanceFormState {
+  /** Total de días que le da el periodo (sin los adicionales). */
   entitledDays: string;
   additionalDays: string;
-  openingUsedDays: string;
+  /** Lo que le queda por disfrutar, ya descontado lo registrado en el sistema. */
+  remainingDays: string;
   notes: string;
 }
+
+const round1 = (value: number): number => Math.round(value * 10) / 10;
 
 /** Abre con el saldo guardado o, si aún no lo hay, con la propuesta de la tabla. */
 export function initialBalanceForm(period: VacationPeriod): BalanceFormState {
   return {
     entitledDays: String(period.stored ? period.entitledDays : period.ruleDays),
     additionalDays: period.stored && period.additionalDays ? String(period.additionalDays) : '',
-    openingUsedDays: period.stored && period.openingUsedDays ? String(period.openingUsedDays) : '',
+    remainingDays: String(period.stored ? Math.max(0, period.availableDays) : period.ruleDays),
     notes: period.notes ?? '',
   };
 }
 
 export interface BalanceFormResult {
   error: string | null;
+  /** true = falta un número o no se entiende (el aviso espera a que intente guardar). */
+  incomplete: boolean;
   entitledDays: number;
   additionalDays: number;
+  /** Total del periodo: lo que le corresponde más los adicionales. */
+  totalDays: number;
+  /** Días ya autorizados en el sistema contra ese periodo. */
+  requestDays: number;
+  /** Lo que se guarda como tomado ANTES de llevarlo en el sistema; se calcula. */
   openingUsedDays: number;
-  /** Lo que quedaría por disfrutar con estos números. */
+  /** Lo que le queda por disfrutar (lo capturado). */
   availableDays: number;
 }
 
 /**
- * Valida el saldo capturado. `requestDays` son los días ya aprobados en el
- * sistema contra ese periodo: junto con lo disfrutado antes no pueden pasar de
- * lo que le corresponde.
+ * Valida el saldo capturado y calcula lo tomado antes del sistema. `requestDays`
+ * son los días ya autorizados en el sistema contra ese periodo: con ellos
+ * descontados no le pueden quedar más días que el total.
  */
 export function balanceFormResult(form: BalanceFormState, requestDays = 0): BalanceFormResult {
   const entitled = parseDays(form.entitledDays);
   const additional = form.additionalDays.trim() ? parseDays(form.additionalDays) : 0;
-  const opening = form.openingUsedDays.trim() ? parseDays(form.openingUsedDays) : 0;
+  const remaining = parseDays(form.remainingDays);
+  const total = round1((entitled ?? 0) + (additional ?? 0));
   const base = {
+    incomplete: false,
     entitledDays: entitled ?? 0,
     additionalDays: additional ?? 0,
-    openingUsedDays: opening ?? 0,
-    availableDays: 0,
+    totalDays: total,
+    requestDays,
+    openingUsedDays: 0,
+    availableDays: remaining ?? 0,
   };
+  const missing = (error: string): BalanceFormResult => ({ ...base, incomplete: true, error });
   if (entitled === null) {
-    return { ...base, error: 'Escribe los días que le corresponden (por ejemplo 12 o 12.5).' };
+    return missing('Escribe el total de días del periodo (por ejemplo 12 o 12.5).');
   }
   if (additional === null) {
-    return { ...base, error: 'Los días adicionales deben ser un número (por ejemplo 2).' };
+    return missing('Los días adicionales deben ser un número (por ejemplo 2).');
   }
-  if (opening === null) {
-    return { ...base, error: 'Los días ya disfrutados deben ser un número (por ejemplo 5).' };
+  if (remaining === null) {
+    return missing('Escribe cuántos días le quedan por disfrutar (0 si ya los tomó todos).');
   }
-  if ([entitled, additional, opening].some((n) => n > MAX_BALANCE_DAYS)) {
+  if ([entitled, additional, remaining].some((n) => n > MAX_BALANCE_DAYS)) {
     return { ...base, error: `Ningún número puede pasar de ${MAX_BALANCE_DAYS} días.` };
   }
-  const available = Math.round((entitled + additional - opening - requestDays) * 10) / 10;
-  if (available < 0) {
+  if ([entitled, additional, remaining].some((n) => !Number.isInteger(n * 2))) {
+    return { ...base, error: 'Los días van en enteros o medios días (por ejemplo 7 o 7.5).' };
+  }
+  const opening = round1(total - requestDays - remaining);
+  if (opening < 0) {
+    const most = round1(total - requestDays);
     return {
       ...base,
-      availableDays: available,
       error:
-        requestDays > 0
-          ? `Ya disfrutó más de lo que le corresponde: ${daysLabel(opening)} de antes más ${daysLabel(requestDays)} registrados aquí.`
-          : 'Los días ya disfrutados no pueden pasar de los que le corresponden.',
+        requestDays <= 0
+          ? `No le pueden quedar más días (${daysLabel(remaining)}) que el total del periodo (${daysLabel(total)}).`
+          : most < 0
+            ? `El total del periodo (${daysLabel(total)}) no puede ser menor que los ${daysLabel(requestDays)} que ya tiene registrados en el sistema.`
+            : `No le pueden quedar ${daysLabel(remaining)}: de los ${daysLabel(total)} del periodo ya tiene ${daysLabel(requestDays)} registrados en el sistema, así que le quedan ${daysLabel(most)} como máximo.`,
     };
   }
-  return { ...base, availableDays: available, error: null };
+  return { ...base, openingUsedDays: opening, error: null };
 }
 
 // ---------------------------------------------------------------------------
