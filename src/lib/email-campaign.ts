@@ -6,6 +6,7 @@ import type {
   EmailAudiencePreview,
   EmailCampaign,
   EmailCampaignForm,
+  EmailCampaignStats,
   EmailCampaignStatus,
 } from '@/types/emailCampaign';
 
@@ -175,10 +176,20 @@ export function percentLabel(part: number, total: number): string {
 /** "No se enviará a…": quién queda fuera y por qué. Solo las razones con alguien. */
 export function excludedLines(a: EmailAudiencePreview): string[] {
   return [
+    a.excluded.unconfirmed && `${formatCount(a.excluded.unconfirmed)} que no han confirmado su correo`,
     a.excluded.noEmail && `${formatCount(a.excluded.noEmail)} sin correo registrado`,
     a.excluded.badEmail && `${formatCount(a.excluded.badEmail)} con un correo mal escrito o que no existe`,
     a.excluded.optedOut && `${formatCount(a.excluded.optedOut)} que pidieron no recibirlos o cuyo correo rebotó`,
   ].filter((line): line is string => !!line);
+}
+
+/**
+ * Los que quedaron fuera de un envío antes de que les tocara, separados por motivo: a quien no ha
+ * confirmado su correo no se le manda; los demás se dieron de baja o su correo rebotó en otro envío.
+ */
+export function leftOut(stats: Pick<EmailCampaignStats, 'skipped' | 'unconfirmed'>): { unconfirmed: number; optedOut: number } {
+  const unconfirmed = Math.min(stats.unconfirmed ?? 0, stats.skipped);
+  return { unconfirmed, optedOut: stats.skipped - unconfirmed };
 }
 
 /** La vista previa carga la imagen de esta misma web, no de la publicada. */

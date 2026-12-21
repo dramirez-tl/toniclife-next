@@ -24,7 +24,10 @@ export interface EmailCampaignStats {
   pending: number;
   sent: number;
   failed: number;
+  /** Quedaron fuera antes de que les tocara: baja, rebote en otro correo o correo sin confirmar. */
   skipped: number;
+  /** De esos, los que no tienen su correo confirmado. */
+  unconfirmed?: number;
   delivered: number;
   bounced: number;
   complained: number;
@@ -74,7 +77,8 @@ export interface EmailAudiencePreview {
   total: number;
   byCountry: { code: string; total: number }[];
   extra: number;
-  excluded: { noEmail: number; badEmail: number; optedOut: number };
+  /** `unconfirmed`: tienen correo pero no lo han confirmado; solo se les manda a los confirmados. */
+  excluded: { noEmail: number; badEmail: number; optedOut: number; unconfirmed?: number };
   monthlyRemaining: number;
 }
 

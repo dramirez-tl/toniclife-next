@@ -34,7 +34,9 @@ export function AudienceCard({
     <Card className="gap-4">
       <CardHeader>
         <CardTitle>A quién le llega</CardTitle>
-        <CardDescription>Distribuidores activos, según dónde están y cuándo compraron.</CardDescription>
+        <CardDescription>
+          Distribuidores activos que ya confirmaron su correo, según dónde están y cuándo compraron.
+        </CardDescription>
       </CardHeader>
       <CardContent className="@container space-y-5">
         <div className="rounded-lg bg-muted/60 p-4" aria-live="polite">
