@@ -7,6 +7,9 @@
 // Todo sale de lo que el servidor ya manda en el día (horario de ESE día,
 // horas trabajadas, minutos de comida y lo que el permiso dejó sin contar):
 // aquí solo se reparte en tramos para pintarlo. No se recalcula ninguna regla.
+//
+// De la misma cuenta sale el semáforo del día en la cuadrícula (21-dic-2026):
+// el color de un día trabajado es cuánto de su jornada cubrió.
 
 import type { AttendanceCalendarDay } from '@/types/hr';
 
@@ -126,6 +129,141 @@ export function dayWorkProgress(day: AttendanceCalendarDay): DayWorkProgress | n
       { kind: 'pending', minutes: pendingMinutes },
     ]),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Semáforo del día: cuánto de su jornada cubrió
+// ---------------------------------------------------------------------------
+//
+// Pedido de Sistemas (21-dic-2026): que el color del día en el calendario salga
+// del porcentaje de la jornada trabajada y no de la hora de llegada, porque un
+// retardo se repone acortando la comida o saliendo más tarde.
+//
+// Es la misma cuenta de la barra «Jornada»: lo trabajado contra lo que le tocaba
+// ese día, y lo que cubre un permiso de horario cuenta como cubierto. El retardo
+// lo sigue diciendo el servidor y se sigue contando: aquí solo se decide el color.
+
+/**
+ * Cortes del semáforo, en % de la jornada cubierta. Son la regla de negocio:
+ * para moverlos basta cambiarlos aquí (la leyenda y los textos los leen).
+ *
+ * Verde desde 95 y no desde 100 porque el horario ya tolera unos minutos en la
+ * entrada y en la comida: una persona puntual cierra sus días entre 95 y 98 %.
+ */
+export const FULFILLMENT_CUTS = { full: 95, partial: 80 } as const;
+
+/** full = verde · partial = amarillo · short = rojo. */
+export type DayFulfillmentLevel = 'full' | 'partial' | 'short';
+
+export interface DayFulfillment {
+  level: DayFulfillmentLevel;
+  /** % de la jornada cubierta: lo trabajado más lo que cubre un permiso (puede pasar de 100). */
+  percent: number;
+  requiredMinutes: number;
+  workedMinutes: number;
+  /** Lo que le faltó y cubre un permiso de horario. */
+  permitMinutes: number;
+  /** Lo que le faltó sin permiso. */
+  missingMinutes: number;
+  /** true = llegó con retardo (se sigue contando aunque el día salga en verde). */
+  late: boolean;
+  /** Minutos de retardo que sí cuentan; 0 si llegó a tiempo. */
+  lateMinutes: number;
+  /**
+   * true = su horario lleva comida y ese día no registró ninguna: todo el tiempo
+   * entre su entrada y su salida cuenta como trabajado.
+   */
+  lunchNotRegistered: boolean;
+  /**
+   * true = salió a comer y no registró su regreso: lo que trabajó después de esa
+   * salida no está en sus horas (falta una checada, no necesariamente trabajo).
+   */
+  lunchReturnMissing: boolean;
+}
+
+/** En qué color cae un porcentaje de jornada cubierta. */
+export function fulfillmentLevel(percent: number): DayFulfillmentLevel {
+  if (percent >= FULFILLMENT_CUTS.full) return 'full';
+  return percent >= FULFILLMENT_CUTS.partial ? 'partial' : 'short';
+}
+
+/** Permiso «jornada continua: sin comida para salir antes» (mismo código que en leaves.ts). */
+const CONTINUOUS_SHIFT_LEAVE = 'continuous_shift';
+
+/**
+ * ¿Se le contó como trabajado todo el tiempo entre su entrada y su salida, aunque
+ * su horario lleva comida? Pasa cuando no registra la salida a comer. (Si la
+ * comida la registró cerrando y abriendo el día, sus horas ya no la incluyen.)
+ */
+function lunchCountedAsWork(day: AttendanceCalendarDay, workedMinutes: number): boolean {
+  if ((day.scheduleBreakMinutes ?? 0) <= 0 || day.breakMinutes !== null) return false;
+  // Con ese permiso lo esperado es justo no salir a comer: no hay nada que avisar.
+  if (day.leave?.type === CONTINUOUS_SHIFT_LEAVE) return false;
+  const start = clockMinutes(day.checkInTime);
+  const end = clockMinutes(day.checkOutTime);
+  if (start === null || end === null) return false;
+  const span = end > start ? end - start : end + 24 * 60 - start;
+  // Las horas llegan redondeadas y las checadas sin segundos: un par de minutos de margen.
+  return workedMinutes >= span - 2;
+}
+
+/**
+ * El semáforo de un día trabajado y ya cerrado. null cuando no hay qué medir:
+ * falta, descanso, vacaciones, día sin cerrar o sin horario ese día (esos días
+ * conservan el color de su estado).
+ */
+export function dayFulfillment(day: AttendanceCalendarDay): DayFulfillment | null {
+  // Solo los días que el servidor ya calificó como trabajados contra un horario.
+  if (day.status !== 'on_time' && day.status !== 'late') return null;
+  const progress = dayWorkProgress(day);
+  if (!progress || progress.open) return null;
+
+  // Se redondea igual que el número que se enseña: el color nunca contradice al porcentaje.
+  const percent = Math.round(
+    ((progress.workedMinutes + progress.permitMinutes) / progress.requiredMinutes) * 100,
+  );
+  const late = day.status === 'late';
+  return {
+    level: fulfillmentLevel(percent),
+    percent,
+    requiredMinutes: progress.requiredMinutes,
+    workedMinutes: progress.workedMinutes,
+    permitMinutes: progress.permitMinutes,
+    missingMinutes: progress.missingMinutes,
+    late,
+    lateMinutes: late ? Math.max(0, day.lateMinutes ?? 0) : 0,
+    lunchNotRegistered: lunchCountedAsWork(day, progress.workedMinutes),
+    lunchReturnMissing: day.breakMinutes === null && !!day.breakOutTime && !day.breakInTime,
+  };
+}
+
+export interface MonthFulfillment {
+  /** Días medidos: trabajados contra un horario y ya cerrados. */
+  days: number;
+  full: number;
+  partial: number;
+  short: number;
+  /** % de la jornada cubierta en esos días, todos juntos; null sin días medidos. */
+  percent: number | null;
+  /** Color del mes; null sin días medidos. */
+  level: DayFulfillmentLevel | null;
+}
+
+/** El semáforo del mes: cuántos días cayeron en cada color y cuánto cubrió en total. */
+export function monthFulfillment(days: readonly AttendanceCalendarDay[]): MonthFulfillment {
+  const month = { days: 0, full: 0, partial: 0, short: 0 };
+  let covered = 0;
+  let required = 0;
+  for (const day of days) {
+    const fulfillment = dayFulfillment(day);
+    if (!fulfillment) continue;
+    month.days += 1;
+    month[fulfillment.level] += 1;
+    covered += fulfillment.workedMinutes + fulfillment.permitMinutes;
+    required += fulfillment.requiredMinutes;
+  }
+  const percent = required > 0 ? Math.round((covered / required) * 100) : null;
+  return { ...month, percent, level: percent === null ? null : fulfillmentLevel(percent) };
 }
 
 // ---------------------------------------------------------------------------
