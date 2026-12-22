@@ -3,10 +3,13 @@
 // Detalle de un movimiento de materia prima (entrada, salida, merma, traspaso o
 // ajuste): encabezado, partidas con el saldo del lote antes y después, y la
 // cancelación (genera el movimiento inverso; pide raw_materials:adjust).
+// «Imprimir» saca la hoja del movimiento en tamaño carta (lib/raw-materials-print)
+// para anexarla al archivo del insumo.
 //
 // Lo abren la lista de movimientos, el kardex, los traspasos y el inventario.
 
 import { useState } from 'react';
+import { PrinterIcon } from '@heroicons/react/24/outline';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -21,6 +24,9 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useCancelRawMovement, useRawMovement } from '@/hooks/useRawMaterials';
+import { printHtml } from '@/lib/delivery-print';
+import { currentFontScale } from '@/lib/preferences';
+import { buildMovementSheetHtml } from '@/lib/raw-materials-print';
 import {
   formatDay,
   formatInstant,
@@ -60,6 +66,15 @@ export function MovementDetailDialog({
     setCancelling(false);
     setReason('');
     onClose();
+  };
+
+  const print = () => {
+    if (!data) return;
+    // La ventana de impresión no hereda el tamaño de letra del admin: se manda la preferencia.
+    const html = buildMovementSheetHtml(data, { wasteLabels, fontScale: currentFontScale() });
+    if (!printHtml(html)) {
+      toast.error('El navegador bloqueó la ventana de impresión; permite ventanas emergentes.');
+    }
   };
 
   const confirmCancel = async () => {
@@ -192,6 +207,12 @@ export function MovementDetailDialog({
           <Button type="button" variant="outline" onClick={close} disabled={cancelMovement.isPending}>
             Cerrar
           </Button>
+          {data && !cancelling && (
+            <Button type="button" variant="outline" onClick={print}>
+              <PrinterIcon className="h-4 w-4" aria-hidden="true" />
+              Imprimir
+            </Button>
+          )}
           {data?.canCancel && canCancel && !cancelling && (
             <Button type="button" variant="destructive" onClick={() => setCancelling(true)}>
               Cancelar movimiento
