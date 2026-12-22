@@ -271,12 +271,12 @@ describe('saldo de un periodo', () => {
     expect(initialBalanceForm(period({ ruleDays: 22, entitledDays: 22 }))).toEqual({
       entitledDays: '22',
       additionalDays: '',
-      openingUsedDays: '',
+      remainingDays: '22',
       notes: '',
     });
   });
 
-  it('abre con lo guardado si ya está confirmado', () => {
+  it('abre con lo guardado si ya está confirmado: el total y lo que le queda', () => {
     expect(
       initialBalanceForm(
         period({
@@ -285,59 +285,114 @@ describe('saldo de un periodo', () => {
           entitledDays: 20,
           additionalDays: 2,
           openingUsedDays: 7.5,
+          requestDays: 4,
+          usedDays: 11.5,
+          availableDays: 10.5,
           notes: 'Convenio',
         }),
       ),
     ).toEqual({
       entitledDays: '20',
       additionalDays: '2',
-      openingUsedDays: '7.5',
+      remainingDays: '10.5',
       notes: 'Convenio',
     });
   });
 
-  it('calcula lo que queda', () => {
+  it('calcula lo tomado antes del sistema a partir del total y de lo que le queda', () => {
     expect(
-      balanceFormResult({ entitledDays: '22', additionalDays: '', openingUsedDays: '5', notes: '' }),
-    ).toMatchObject({ error: null, entitledDays: 22, openingUsedDays: 5, availableDays: 17 });
+      balanceFormResult({ entitledDays: '22', additionalDays: '', remainingDays: '17', notes: '' }),
+    ).toMatchObject({
+      error: null,
+      entitledDays: 22,
+      totalDays: 22,
+      openingUsedDays: 5,
+      availableDays: 17,
+    });
     expect(
       balanceFormResult(
-        { entitledDays: '22', additionalDays: '2', openingUsedDays: '4.5', notes: '' },
+        { entitledDays: '22', additionalDays: '2', remainingDays: '14.5', notes: '' },
         5,
       ),
-    ).toMatchObject({ error: null, availableDays: 14.5 });
+    ).toMatchObject({
+      error: null,
+      totalDays: 24,
+      requestDays: 5,
+      openingUsedDays: 4.5,
+      availableDays: 14.5,
+    });
   });
 
-  it('no deja disfrutar más de lo que corresponde', () => {
-    expect(
-      balanceFormResult({ entitledDays: '12', additionalDays: '', openingUsedDays: '13', notes: '' })
-        .error,
-    ).toBe('Los días ya disfrutados no pueden pasar de los que le corresponden.');
+  it('no cuenta dos veces las vacaciones ya registradas en el sistema', () => {
+    // 28 del periodo, 14 ya registrados aquí y le quedan 7: antes había tomado 7, no 21.
     expect(
       balanceFormResult(
-        { entitledDays: '12', additionalDays: '', openingUsedDays: '10', notes: '' },
-        5,
-      ).error,
-    ).toContain('5 días registrados aquí');
+        { entitledDays: '28', additionalDays: '', remainingDays: '7', notes: '' },
+        14,
+      ),
+    ).toMatchObject({ error: null, openingUsedDays: 7, availableDays: 7 });
+    // 16 del periodo, 4 registrados aquí y le quedan 4: antes había tomado 8.
+    expect(
+      balanceFormResult({ entitledDays: '16', additionalDays: '', remainingDays: '4', notes: '' }, 4),
+    ).toMatchObject({ error: null, openingUsedDays: 8, availableDays: 4 });
+    // Nada tomado antes: todo lo usado está registrado aquí.
+    expect(
+      balanceFormResult({ entitledDays: '16', additionalDays: '', remainingDays: '12', notes: '' }, 4),
+    ).toMatchObject({ error: null, openingUsedDays: 0 });
+  });
+
+  it('no deja que le queden más días de los que caben', () => {
+    const over = balanceFormResult({
+      entitledDays: '12',
+      additionalDays: '',
+      remainingDays: '13',
+      notes: '',
+    });
+    expect(over.error).toBe(
+      'No le pueden quedar más días (13 días) que el total del periodo (12 días).',
+    );
+    expect(over.incomplete).toBe(false);
+    expect(
+      balanceFormResult({ entitledDays: '12', additionalDays: '', remainingDays: '10', notes: '' }, 5)
+        .error,
+    ).toBe(
+      'No le pueden quedar 10 días: de los 12 días del periodo ya tiene 5 días registrados en el sistema, así que le quedan 7 días como máximo.',
+    );
+    expect(
+      balanceFormResult({ entitledDays: '4', additionalDays: '', remainingDays: '0', notes: '' }, 5)
+        .error,
+    ).toContain('no puede ser menor que los 5 días que ya tiene registrados');
   });
 
   it('pide números válidos', () => {
+    const empty = balanceFormResult({
+      entitledDays: '',
+      additionalDays: '',
+      remainingDays: '',
+      notes: '',
+    });
+    expect(empty.error).toContain('Escribe el total de días del periodo');
+    expect(empty.incomplete).toBe(true);
     expect(
-      balanceFormResult({ entitledDays: '', additionalDays: '', openingUsedDays: '', notes: '' })
-        .error,
-    ).toContain('Escribe los días que le corresponden');
-    expect(
-      balanceFormResult({ entitledDays: '12', additionalDays: 'dos', openingUsedDays: '', notes: '' })
+      balanceFormResult({ entitledDays: '12', additionalDays: 'dos', remainingDays: '3', notes: '' })
         .error,
     ).toContain('adicionales');
+    const noRemaining = balanceFormResult({
+      entitledDays: '12',
+      additionalDays: '',
+      remainingDays: '',
+      notes: '',
+    });
+    expect(noRemaining.error).toContain('cuántos días le quedan por disfrutar');
+    expect(noRemaining.incomplete).toBe(true);
     expect(
-      balanceFormResult({ entitledDays: '12', additionalDays: '', openingUsedDays: 'x', notes: '' })
-        .error,
-    ).toContain('ya disfrutados');
-    expect(
-      balanceFormResult({ entitledDays: '121', additionalDays: '', openingUsedDays: '', notes: '' })
+      balanceFormResult({ entitledDays: '121', additionalDays: '', remainingDays: '3', notes: '' })
         .error,
     ).toContain('120');
+    expect(
+      balanceFormResult({ entitledDays: '12', additionalDays: '', remainingDays: '2.3', notes: '' })
+        .error,
+    ).toContain('enteros o medios días');
   });
 });
 

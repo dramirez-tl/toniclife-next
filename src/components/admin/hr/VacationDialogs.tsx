@@ -59,6 +59,7 @@ import {
   skippedLabel,
   vacationFormData,
   vacationFormError,
+  type BalanceFormResult,
   type BalanceFormState,
   type VacationFormEmployeeType,
   type VacationFormState,
@@ -86,22 +87,29 @@ export interface VacationBalanceTarget {
   period: VacationPeriod;
 }
 
-/** Los tres números del saldo; los usa el diálogo del saldo y el de registrar. */
+/**
+ * Los números del saldo; los usa el diálogo del saldo y el de registrar. RRHH
+ * escribe el total del periodo y cuántos días le quedan por disfrutar; lo tomado
+ * antes de llevarlo en el sistema se calcula (ver `balanceFormResult`).
+ */
 function BalanceFields({
   form,
   onChange,
   period,
   idPrefix,
+  remainingHint,
 }: {
   form: BalanceFormState;
   onChange: (patch: Partial<BalanceFormState>) => void;
   period: VacationPeriod;
   idPrefix: string;
+  /** Qué significa «le quedan» en ese diálogo. */
+  remainingHint: string;
 }) {
   return (
     <div className="grid gap-3 sm:grid-cols-3">
       <div className="space-y-1.5">
-        <Label htmlFor={`${idPrefix}-entitled`}>Le corresponden</Label>
+        <Label htmlFor={`${idPrefix}-entitled`}>Total de días</Label>
         <Input
           id={`${idPrefix}-entitled`}
           inputMode="decimal"
@@ -109,9 +117,20 @@ function BalanceFields({
           onChange={(event) => onChange({ entitledDays: event.target.value })}
         />
         <p className="text-xs text-muted-foreground">
-          La tabla da {daysLabel(period.ruleDays)} a los {period.yearsOfService}{' '}
-          {period.yearsOfService === 1 ? 'año' : 'años'}.
+          Los que le da el periodo. La tabla da {daysLabel(period.ruleDays)} a los{' '}
+          {period.yearsOfService} {period.yearsOfService === 1 ? 'año' : 'años'}.
         </p>
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor={`${idPrefix}-remaining`}>Le quedan por disfrutar</Label>
+        <Input
+          id={`${idPrefix}-remaining`}
+          inputMode="decimal"
+          placeholder="0"
+          value={form.remainingDays}
+          onChange={(event) => onChange({ remainingDays: event.target.value })}
+        />
+        <p className="text-xs text-muted-foreground">{remainingHint}</p>
       </div>
       <div className="space-y-1.5">
         <Label htmlFor={`${idPrefix}-additional`}>Adicionales</Label>
@@ -122,22 +141,55 @@ function BalanceFields({
           value={form.additionalDays}
           onChange={(event) => onChange({ additionalDays: event.target.value })}
         />
-        <p className="text-xs text-muted-foreground">Por convenio o premio. Opcional.</p>
-      </div>
-      <div className="space-y-1.5">
-        <Label htmlFor={`${idPrefix}-opening`}>Ya disfrutados</Label>
-        <Input
-          id={`${idPrefix}-opening`}
-          inputMode="decimal"
-          placeholder="0"
-          value={form.openingUsedDays}
-          onChange={(event) => onChange({ openingUsedDays: event.target.value })}
-        />
         <p className="text-xs text-muted-foreground">
-          Los que ya tomó de este periodo según sus formatos firmados.
+          Por convenio o premio; se suman al total. Opcional.
         </p>
       </div>
     </div>
+  );
+}
+
+/** La resta completa, para que se vea de dónde sale lo que le queda. */
+function BalanceBreakdown({ result }: { result: BalanceFormResult }) {
+  const rows: { label: string; note?: string; value: string }[] = [
+    {
+      label: 'Total del periodo',
+      note:
+        result.additionalDays > 0
+          ? `${result.entitledDays} + ${result.additionalDays} adicionales`
+          : undefined,
+      value: daysLabel(result.totalDays),
+    },
+    ...(result.requestDays > 0
+      ? [
+          {
+            label: 'Vacaciones registradas en el sistema',
+            value: `− ${daysLabel(result.requestDays)}`,
+          },
+        ]
+      : []),
+    {
+      label: 'Tomados antes de llevarlo en el sistema',
+      note: 'se calcula solo',
+      value: `− ${daysLabel(result.openingUsedDays)}`,
+    },
+  ];
+  return (
+    <dl className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-950">
+      {rows.map((row) => (
+        <div key={row.label} className="flex items-baseline justify-between gap-3 py-0.5">
+          <dt>
+            {row.label}
+            {row.note && <span className="ml-1 text-xs text-emerald-800">({row.note})</span>}
+          </dt>
+          <dd className="whitespace-nowrap tabular-nums">{row.value}</dd>
+        </div>
+      ))}
+      <div className="mt-1 flex items-baseline justify-between gap-3 border-t border-emerald-200 pt-1.5 font-semibold">
+        <dt>Le quedan por disfrutar</dt>
+        <dd className="whitespace-nowrap tabular-nums">{daysLabel(result.availableDays)}</dd>
+      </div>
+    </dl>
   );
 }
 
@@ -220,13 +272,22 @@ function BalanceForm({ target, onClose }: { target: VacationBalanceTarget; onClo
         onChange={(patch) => setForm((prev) => ({ ...prev, ...patch }))}
         period={period}
         idPrefix="balance"
+        remainingHint={
+          period.requestDays > 0
+            ? `Hoy, ya descontados los ${daysLabel(period.requestDays)} de vacaciones registrados en el sistema.`
+            : 'Los que todavía no toma de este periodo.'
+        }
       />
 
-      {period.requestDays > 0 && (
-        <p className="text-sm text-slate-700">
-          En el sistema ya tiene {daysLabel(period.requestDays)} autorizados de este periodo: se
-          descuentan aparte de los ya disfrutados.
-        </p>
+      {/* Un número que no cuadra se avisa al momento; uno que falta, al guardar. */}
+      {result.error ? (
+        (touched || !result.incomplete) && (
+          <p role="alert" className="text-sm font-medium text-red-700">
+            {result.error}
+          </p>
+        )
+      ) : (
+        <BalanceBreakdown result={result} />
       )}
 
       <div className="space-y-1.5">
@@ -240,19 +301,6 @@ function BalanceForm({ target, onClose }: { target: VacationBalanceTarget; onClo
           placeholder="Ej.: saldo tomado del control de RRHH al 9-dic-2026"
         />
       </div>
-
-      {result.error ? (
-        touched && (
-          <p role="alert" className="text-sm font-medium text-red-700">
-            {result.error}
-          </p>
-        )
-      ) : (
-        <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-950">
-          Le quedan <span className="font-semibold">{daysLabel(result.availableDays)}</span> por
-          disfrutar del periodo {period.label}.
-        </p>
-      )}
 
       <DialogFooter>
         <Button type="button" variant="outline" disabled={save.isPending} onClick={onClose}>
@@ -586,7 +634,14 @@ function RegisterForm({
             }
             period={period}
             idPrefix="vacation-balance"
+            remainingHint="Sin contar las vacaciones que estás registrando."
           />
+          {balanceResult && !balanceResult.error && balanceResult.openingUsedDays > 0 && (
+            <p className="text-xs text-amber-950">
+              Quedará guardado que ya había tomado {daysLabel(balanceResult.openingUsedDays)} de
+              este periodo antes de llevarlo en el sistema.
+            </p>
+          )}
         </div>
       )}
 

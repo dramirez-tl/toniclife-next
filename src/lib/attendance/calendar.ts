@@ -2,12 +2,18 @@
 //
 // El servidor decide qué es cada día (a tiempo, retardo, falta, descanso…): aquí solo
 // se acomoda el mes en semanas y se arman los textos que lee la persona.
+//
+// El COLOR de un día trabajado y ya cerrado no sale de ese estado sino del
+// semáforo de la jornada (day-progress.ts, pedido de Sistemas del 21-dic-2026):
+// verde, amarillo o rojo según cuánto de su jornada cubrió. El retardo se sigue
+// diciendo, como una marca aparte.
 
 import type {
   AttendanceCalendarDay,
   AttendanceCalendarNoneReason,
   AttendanceCalendarStatus,
 } from '@/types/hr';
+import { dayFulfillment, type DayFulfillmentLevel } from './day-progress';
 
 const MONTHS = [
   'enero',
@@ -98,6 +104,9 @@ export function calendarWeeks<T extends { isoWeekday: number }>(days: T[]): (T |
 /** Familia visual del día (color + icono). */
 export type CalendarTone =
   | 'ok'
+  // Semáforo de la jornada: amarillo (casi completa) y rojo (corta); el verde es 'ok'.
+  | 'partial'
+  | 'short'
   | 'late'
   | 'absent'
   | 'open'
@@ -139,10 +148,73 @@ export const CALENDAR_STATUS_TONES: Record<AttendanceCalendarStatus, CalendarTon
   none: 'empty',
 };
 
-/** Texto corto del día en la cuadrícula: 'Retardo 15 min', 'Falta', 'Descanso'… */
+/** Color de cada nivel del semáforo de la jornada. */
+export const FULFILLMENT_TONES: Record<DayFulfillmentLevel, CalendarTone> = {
+  full: 'ok',
+  partial: 'partial',
+  short: 'short',
+};
+
+export const FULFILLMENT_LABELS: Record<DayFulfillmentLevel, string> = {
+  // «Cumplida» y no «completa»: el verde empieza en el corte, no en 100 %.
+  full: 'Jornada cumplida',
+  partial: 'Jornada casi cumplida',
+  short: 'Jornada corta',
+};
+
+/**
+ * Color del día: el del semáforo si el día se puede medir (trabajado, con
+ * horario y ya cerrado); si no, el de su estado.
+ */
+export function dayTone(day: AttendanceCalendarDay): CalendarTone {
+  const fulfillment = dayFulfillment(day);
+  if (fulfillment) return FULFILLMENT_TONES[fulfillment.level];
+  return CALENDAR_STATUS_TONES[day.status] ?? 'empty';
+}
+
+/** 'Retardo 15 min' o 'Retardo' si el servidor no mandó los minutos. */
+function lateText(lateMinutes: number | null | undefined, joiner = ' '): string {
+  return lateMinutes ? `Retardo${joiner}${lateMinutes} min` : 'Retardo';
+}
+
+/**
+ * Texto corto del día en la cuadrícula: '97 %' si el día se puede medir; si no,
+ * su estado ('Falta', 'Descanso', 'Retardo 15 min'…).
+ */
 export function dayCellLabel(day: AttendanceCalendarDay): string {
-  if (day.status === 'late' && day.lateMinutes) return `Retardo ${day.lateMinutes} min`;
+  const fulfillment = dayFulfillment(day);
+  if (fulfillment) return `${fulfillment.percent} %`;
+  if (day.status === 'late') return lateText(day.lateMinutes);
   return CALENDAR_STATUS_LABELS[day.status] ?? '';
+}
+
+/** El día en una frase, para la pastilla del detalle: 'Jornada cumplida · 100 %', 'Falta'… */
+export function dayHeadline(day: AttendanceCalendarDay): string {
+  const fulfillment = dayFulfillment(day);
+  if (!fulfillment) return CALENDAR_STATUS_LABELS[day.status] ?? '';
+  return `${FULFILLMENT_LABELS[fulfillment.level]} · ${fulfillment.percent} %`;
+}
+
+/**
+ * El retardo de un día que ya lleva el color del semáforo: 'Retardo 14 min'.
+ * '' si llegó a tiempo o si el día no se mide (ahí el retardo ya es su estado).
+ */
+export function dayLateBadge(day: AttendanceCalendarDay): string {
+  const fulfillment = dayFulfillment(day);
+  return fulfillment?.late ? lateText(fulfillment.lateMinutes) : '';
+}
+
+/** Lo que se lee al dejar el cursor sobre el día; undefined si no hay nada que agregar. */
+export function dayCellTitle(day: AttendanceCalendarDay): string | undefined {
+  const parts: string[] = [];
+  if (day.holidayName) parts.push(day.holidayName);
+  if (day.leave && day.status !== 'leave') parts.push(`Con permiso: ${day.leave.typeLabel}`);
+  const fulfillment = dayFulfillment(day);
+  if (fulfillment) {
+    parts.push(`Cubrió el ${fulfillment.percent} % de su jornada`);
+    if (fulfillment.late) parts.push(lateText(fulfillment.lateMinutes, ' de '));
+  }
+  return parts.length > 0 ? parts.join(' · ') : undefined;
 }
 
 /**
@@ -161,8 +233,16 @@ export function dayTimesLabel(day: AttendanceCalendarDay): string {
 /** Lo que lee un lector de pantalla al llegar al día. */
 export function dayAriaLabel(day: AttendanceCalendarDay): string {
   const parts = [longDayLabel(day.date)];
-  const label = dayCellLabel(day);
-  if (label) parts.push(label);
+  const fulfillment = dayFulfillment(day);
+  if (fulfillment) {
+    parts.push(
+      `${FULFILLMENT_LABELS[fulfillment.level]}: cubrió el ${fulfillment.percent} % de su jornada`,
+    );
+    if (fulfillment.late) parts.push(lateText(fulfillment.lateMinutes));
+  } else {
+    const label = dayCellLabel(day);
+    if (label) parts.push(label);
+  }
   if (day.holidayName && day.status !== 'holiday') parts.push(`Festivo: ${day.holidayName}`);
   if (day.leave && day.status !== 'leave') parts.push(`con permiso: ${day.leave.typeLabel}`);
   if (day.checkInTime) parts.push(`entrada ${day.checkInTime}`);
@@ -214,6 +294,31 @@ export function dayNotes(day: AttendanceCalendarDay): string[] {
       break;
     default:
       break;
+  }
+
+  // Semáforo de la jornada: lo que no se lee solo en la barra del detalle.
+  const fulfillment = dayFulfillment(day);
+  if (fulfillment?.late) {
+    const arrived = fulfillment.lateMinutes
+      ? `Llegó ${fulfillment.lateMinutes} min tarde`
+      : 'Llegó con retardo';
+    const covered = `cubrió el ${fulfillment.percent} % de su jornada${
+      fulfillment.permitMinutes > 0 ? ' (contando su permiso)' : ''
+    }`;
+    // En verde el retardo quedó repuesto; en amarillo o rojo solo se dice cuánto cubrió.
+    notes.push(
+      fulfillment.level === 'full' ? `${arrived}, pero ${covered}.` : `${arrived} y ${covered}.`,
+    );
+  }
+  if (fulfillment?.lunchNotRegistered) {
+    notes.push(
+      'No registró comida: todo el tiempo entre su entrada y su salida cuenta como trabajado.',
+    );
+  }
+  if (fulfillment?.lunchReturnMissing) {
+    notes.push(
+      'Salió a comer y no registró su regreso: lo que trabajó después de esa salida no está contado.',
+    );
   }
 
   if (day.holidayName) {

@@ -473,7 +473,7 @@ export function VacationsPanel({ employeeId, employeeName, canManage = false }: 
           <SectionTitle
             hint={
               pendingBalance
-                ? 'Confirma el saldo del periodo vigente con lo que ya disfrutó según sus formatos firmados. Después baja solo con cada solicitud.'
+                ? 'Confirma el saldo del periodo vigente: el total de días y cuántos le quedan por disfrutar según el control de RRHH. Después baja solo con cada solicitud.'
                 : 'Cada periodo nace en su aniversario. Se pueden adelantar días del periodo siguiente.'
             }
           >

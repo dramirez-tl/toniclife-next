@@ -5,10 +5,14 @@ import {
   calendarWeeks,
   dayAriaLabel,
   dayCellLabel,
+  dayCellTitle,
   dayDeviations,
+  dayHeadline,
+  dayLateBadge,
   dayNotes,
   dayScheduleLabel,
   dayTimesLabel,
+  dayTone,
   hoursLabel,
   longDayLabel,
   monthLabel,
@@ -177,6 +181,154 @@ describe('lo que se lee en cada día', () => {
         day({ date: '2026-12-25', status: 'on_time', holidayName: 'Navidad', eventsCount: 2 }),
       ),
     ).toContain('Festivo: Navidad');
+  });
+});
+
+describe('semáforo de la jornada en el calendario', () => {
+  /** Un día trabajado y cerrado con horario 09:00 a 18:30 y 60 min de comida (8 h 30 min). */
+  function workedDay(overrides: Partial<AttendanceCalendarDay> = {}): AttendanceCalendarDay {
+    return day({
+      status: 'on_time',
+      eventsCount: 4,
+      checkInTime: '09:00',
+      breakOutTime: '14:00',
+      breakInTime: '15:00',
+      checkOutTime: '18:30',
+      breakMinutes: 60,
+      hoursWorked: 8.5,
+      expectedCheckIn: '09:00',
+      expectedCheckOut: '18:30',
+      scheduleBreakMinutes: 60,
+      lateMinutes: 0,
+      breakExcessMinutes: 0,
+      earlyLeaveMinutes: 0,
+      ...overrides,
+    });
+  }
+
+  /** Llegó 15 min tarde y salió 25 min después: jornada completa. */
+  const lateRecovered = workedDay({
+    status: 'late',
+    lateMinutes: 15,
+    checkInTime: '09:25',
+    checkOutTime: '18:55',
+  });
+
+  it('el color sale de la jornada cubierta, no de la hora de llegada', () => {
+    expect(dayTone(workedDay())).toBe('ok');
+    // Retardo repuesto: verde.
+    expect(dayTone(lateRecovered)).toBe('ok');
+    // A tiempo, pero trabajó de menos: amarillo o rojo.
+    expect(dayTone(workedDay({ hoursWorked: 7.5 }))).toBe('partial');
+    expect(dayTone(workedDay({ hoursWorked: 6 }))).toBe('short');
+  });
+
+  it('lo que no se puede medir conserva el color de su estado', () => {
+    expect(dayTone(day({ status: 'absent' }))).toBe('absent');
+    expect(dayTone(day({ status: 'vacation' }))).toBe('vacation');
+    expect(dayTone(day({ status: 'none', noneReason: 'future' }))).toBe('empty');
+    // Día sin cerrar: no hay jornada que medir.
+    expect(
+      dayTone(workedDay({ status: 'incomplete', checkOutTime: null, openShift: true })),
+    ).toBe('open');
+    // Retardo en un día sin horario que mandar: se queda como retardo.
+    expect(dayTone(day({ status: 'late', lateMinutes: 15 }))).toBe('late');
+  });
+
+  it('la celda dice el porcentaje y el detalle la frase completa', () => {
+    expect(dayCellLabel(workedDay())).toBe('100 %');
+    expect(dayCellLabel(workedDay({ hoursWorked: 8.35 }))).toBe('98 %');
+    expect(dayHeadline(workedDay())).toBe('Jornada cumplida · 100 %');
+    expect(dayHeadline(workedDay({ hoursWorked: 7.5 }))).toBe('Jornada casi cumplida · 88 %');
+    expect(dayHeadline(workedDay({ hoursWorked: 6 }))).toBe('Jornada corta · 71 %');
+    expect(dayHeadline(day({ status: 'absent' }))).toBe('Falta');
+    expect(dayHeadline(day({ status: 'none', noneReason: 'future' }))).toBe('');
+  });
+
+  it('el retardo se sigue diciendo aunque el día vaya en verde', () => {
+    expect(dayLateBadge(lateRecovered)).toBe('Retardo 15 min');
+    expect(dayLateBadge(workedDay())).toBe('');
+    // Sin medir, el retardo ya es el estado del día: no se repite.
+    expect(dayLateBadge(day({ status: 'late', lateMinutes: 15 }))).toBe('');
+    expect(dayCellTitle(lateRecovered)).toBe('Cubrió el 100 % de su jornada · Retardo de 15 min');
+    expect(dayAriaLabel(lateRecovered)).toBe(
+      'Martes 1 de diciembre de 2026, Jornada cumplida: cubrió el 100 % de su jornada, Retardo 15 min, entrada 09:25, salida 18:55',
+    );
+    expect(dayNotes(lateRecovered)).toEqual([
+      'Llegó 15 min tarde, pero cubrió el 100 % de su jornada.',
+    ]);
+  });
+
+  it('un retardo sin reponer dice cuánto cubrió', () => {
+    // 470 de 510 min.
+    expect(dayNotes(workedDay({ status: 'late', lateMinutes: 40, hoursWorked: 7.83 }))).toEqual([
+      'Llegó 40 min tarde y cubrió el 92 % de su jornada.',
+    ]);
+  });
+
+  it('dice cuando el permiso es lo que completa la jornada', () => {
+    const withPermit = workedDay({
+      status: 'late',
+      lateMinutes: 15,
+      checkOutTime: '16:30',
+      hoursWorked: 6.5,
+      leave: {
+        id: 'l-1',
+        number: 'PER-2026-000001',
+        type: 'early_leave',
+        typeLabel: 'Salida anticipada autorizada',
+        scope: 'hours',
+        withPay: true,
+        reason: null,
+        waivedLateMinutes: null,
+        waivedEarlyLeaveMinutes: 120,
+        waivedBreakExcessMinutes: null,
+      },
+    });
+    expect(dayTone(withPermit)).toBe('ok');
+    expect(dayNotes(withPermit)).toEqual([
+      'Llegó 15 min tarde, pero cubrió el 100 % de su jornada (contando su permiso).',
+    ]);
+    expect(dayCellTitle(withPermit)).toBe(
+      'Con permiso: Salida anticipada autorizada · Cubrió el 100 % de su jornada · Retardo de 15 min',
+    );
+  });
+
+  it('avisa cuando no registró comida', () => {
+    expect(
+      dayNotes(
+        workedDay({
+          eventsCount: 2,
+          breakOutTime: null,
+          breakInTime: null,
+          breakMinutes: null,
+          hoursWorked: 9.5,
+        }),
+      ),
+    ).toEqual([
+      'No registró comida: todo el tiempo entre su entrada y su salida cuenta como trabajado.',
+    ]);
+  });
+
+  it('avisa cuando salió a comer y no registró su regreso', () => {
+    const day1 = workedDay({
+      eventsCount: 3,
+      breakOutTime: '16:20',
+      breakInTime: null,
+      breakMinutes: null,
+      checkOutTime: '18:34',
+      hoursWorked: 7.33,
+    });
+    expect(dayTone(day1)).toBe('partial');
+    expect(dayNotes(day1)).toEqual([
+      'Salió a comer y no registró su regreso: lo que trabajó después de esa salida no está contado.',
+    ]);
+  });
+
+  it('el título del día: festivo, jornada o nada', () => {
+    expect(dayCellTitle(day({ status: 'holiday', holidayName: 'Navidad' }))).toBe('Navidad');
+    expect(dayCellTitle(workedDay())).toBe('Cubrió el 100 % de su jornada');
+    expect(dayCellTitle(day())).toBeUndefined();
   });
 });
 

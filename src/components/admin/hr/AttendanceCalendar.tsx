@@ -19,6 +19,12 @@
 // permisos ya autorizados (llegar tarde, salir antes, jornada continua, días
 // completos). El servidor los aplica al día; aquí se ven en su recuadro, con lo
 // que dejaron de contar, y se pueden cancelar con motivo.
+//
+// Semáforo (pedido de Sistemas, 21-dic-2026): el color de un día trabajado ya
+// no sale de la hora de llegada sino de cuánto de su jornada cubrió (un retardo
+// se repone en la comida o saliendo más tarde). Verde, amarillo o rojo según los
+// cortes de lib/attendance/day-progress.ts; el retardo queda como un reloj junto
+// al icono del día y se sigue contando en los totales del mes.
 
 import { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -43,13 +49,17 @@ import { addDays, todayCdmx } from '@/app/admin/rrhh/hr-utils';
 import { useEmployeeAttendance, useEmployeeAttendanceCalendar } from '@/hooks/useHR';
 import {
   CALENDAR_STATUS_LABELS,
-  CALENDAR_STATUS_TONES,
+  FULFILLMENT_TONES,
   calendarWeeks,
   dayAriaLabel,
+  dayCellTitle,
   dayDeviations,
+  dayHeadline,
+  dayLateBadge,
   dayNotes,
   dayScheduleLabel,
   dayTimesLabel,
+  dayTone,
   dayWaivers,
   hoursLabel,
   leaveSpanLabel,
@@ -61,7 +71,13 @@ import {
   shortDate,
   type CalendarTone,
 } from '@/lib/attendance/calendar';
-import { dayLunchProgress, dayWorkProgress } from '@/lib/attendance/day-progress';
+import {
+  FULFILLMENT_CUTS,
+  dayFulfillment,
+  dayLunchProgress,
+  dayWorkProgress,
+  monthFulfillment,
+} from '@/lib/attendance/day-progress';
 import { dateInZone, scheduleTimezoneShort, timeInZone } from '@/lib/attendance/timezones';
 import { CALENDAR_TONE_STYLES as TONE } from './attendance-tones';
 import { DayProgressBars } from './DayProgressBars';
@@ -76,10 +92,19 @@ import {
   type AttendanceMonthCalendar,
 } from '@/types/hr';
 
-/** Lo que explica la leyenda, en el orden en que se lee un mes. */
+/**
+ * Lo que explica la leyenda, en el orden en que se lee un mes: primero el
+ * semáforo de la jornada (con sus cortes), luego la marca del retardo y los
+ * demás estados.
+ */
 const LEGEND: { tone: CalendarTone; label: string }[] = [
-  { tone: 'ok', label: 'A tiempo / asistió' },
-  { tone: 'late', label: 'Retardo' },
+  { tone: 'ok', label: `Jornada cumplida (${FULFILLMENT_CUTS.full} % o más)` },
+  {
+    tone: 'partial',
+    label: `Casi cumplida (${FULFILLMENT_CUTS.partial} a ${FULFILLMENT_CUTS.full - 1} %)`,
+  },
+  { tone: 'short', label: `Jornada corta (menos de ${FULFILLMENT_CUTS.partial} %)` },
+  { tone: 'late', label: 'Llegó con retardo' },
   { tone: 'absent', label: 'Falta' },
   { tone: 'open', label: 'Incompleto o en curso' },
   { tone: 'vacation', label: 'Vacaciones' },
@@ -271,6 +296,11 @@ export function AttendanceCalendar({
                   );
                 })}
               </ul>
+              <p className="mt-2 text-xs text-muted-foreground">
+                El color de un día trabajado sale de cuánto de su jornada cubrió (lo trabajado más
+                lo que cubre un permiso), no de la hora de llegada. El reloj marca los días con
+                retardo, que se siguen contando.
+              </p>
             </div>
 
             <div ref={detailRef} className="scroll-mb-4 rounded-xl border bg-slate-50/60 p-4">
@@ -323,8 +353,8 @@ export function AttendanceCalendar({
 function MonthSummary({ calendar }: { calendar: AttendanceMonthCalendar | null }) {
   if (!calendar) {
     return (
-      <div className="grid grid-cols-2 gap-3 @min-[40rem]:grid-cols-4">
-        {Array.from({ length: 4 }, (_, index) => (
+      <div className="grid grid-cols-2 gap-3 @min-[40rem]:grid-cols-5">
+        {Array.from({ length: 5 }, (_, index) => (
           <Skeleton key={index} className="h-[4.5rem] rounded-lg" />
         ))}
       </div>
@@ -335,6 +365,8 @@ function MonthSummary({ calendar }: { calendar: AttendanceMonthCalendar | null }
   // Sin horario no hay contra qué medir; con horario desactivado no se cuentan faltas.
   const canRate = schedule !== null;
   const canCountAbsences = schedule?.active === true;
+  // El semáforo del mes: los días trabajados y ya cerrados, todos juntos.
+  const fulfillment = monthFulfillment(calendar.days);
 
   const stats: { tone: CalendarTone; label: string; value: string; hint?: string }[] = [
     {
@@ -343,6 +375,19 @@ function MonthSummary({ calendar }: { calendar: AttendanceMonthCalendar | null }
       value: String(summary.attended),
       hint: summary.attended === 1 ? 'día con checadas' : 'días con checadas',
     },
+  ];
+  if (canRate) {
+    stats.push({
+      tone: fulfillment.level ? FULFILLMENT_TONES[fulfillment.level] : 'ok',
+      label: 'Jornada',
+      value: fulfillment.percent === null ? '—' : `${fulfillment.percent} %`,
+      hint:
+        fulfillment.days === 0
+          ? 'sin días cerrados'
+          : `${fulfillment.full} de ${fulfillment.days} cumplidas`,
+    });
+  }
+  stats.push(
     {
       tone: 'late',
       label: 'Retardos',
@@ -365,7 +410,7 @@ function MonthSummary({ calendar }: { calendar: AttendanceMonthCalendar | null }
       value: canRate ? String(summary.incomplete) : '—',
       hint: canRate ? 'días sin cerrar' : 'sin horario',
     },
-  ];
+  );
   if (summary.vacation > 0) {
     stats.push({
       tone: 'vacation',
@@ -399,11 +444,13 @@ function MonthSummary({ calendar }: { calendar: AttendanceMonthCalendar | null }
     <dl
       className={cn(
         'grid grid-cols-2 gap-3',
-        stats.length > 5
-          ? '@min-[40rem]:grid-cols-3 @min-[56rem]:grid-cols-6'
-          : stats.length > 4
-            ? '@min-[40rem]:grid-cols-5'
-            : '@min-[40rem]:grid-cols-4',
+        stats.length > 6
+          ? '@min-[40rem]:grid-cols-4 @min-[62rem]:grid-cols-7'
+          : stats.length > 5
+            ? '@min-[40rem]:grid-cols-3 @min-[56rem]:grid-cols-6'
+            : stats.length > 4
+              ? '@min-[40rem]:grid-cols-5'
+              : '@min-[40rem]:grid-cols-4',
       )}
     >
       {stats.map(({ tone, label, value, hint }) => {
@@ -415,7 +462,9 @@ function MonthSummary({ calendar }: { calendar: AttendanceMonthCalendar | null }
               {label}
             </dt>
             <dd className="mt-0.5 text-2xl font-semibold tabular-nums">{value}</dd>
-            <dd className="h-4 truncate text-xs text-muted-foreground">{hint}</dd>
+            <dd className="h-4 truncate text-xs text-muted-foreground" title={hint}>
+              {hint}
+            </dd>
           </div>
         );
       })}
@@ -466,16 +515,24 @@ function DayCell({
   isSelected: boolean;
   onSelect: () => void;
 }) {
-  const tone = CALENDAR_STATUS_TONES[day.status] ?? 'empty';
-  const style = TONE[tone];
+  // Día trabajado y ya cerrado: su color es el del semáforo de la jornada.
+  const fulfillment = dayFulfillment(day);
+  const style = TONE[dayTone(day)];
   const Icon = style.icon;
-  const label = CALENDAR_STATUS_LABELS[day.status];
-  // Los minutos del retardo solo se escriben donde la celda es ancha.
-  const lateDetail = day.status === 'late' && day.lateMinutes ? ` ${day.lateMinutes} min` : '';
+  // Un día medido dice su porcentaje; los demás, su estado.
+  const label = fulfillment ? `${fulfillment.percent} %` : CALENDAR_STATUS_LABELS[day.status];
+  // Lo que solo se escribe donde la celda es ancha.
+  const wideDetail = fulfillment
+    ? ' de jornada'
+    : day.status === 'late' && day.lateMinutes
+      ? ` ${day.lateMinutes} min`
+      : '';
   const times = dayTimesLabel(day);
   const future = day.noneReason === 'future';
   // Asistió con un permiso de horario: el día conserva su estado y lleva la marca.
   const hasPermit = !!day.leave && day.status !== 'leave';
+  // Llegó tarde: el color ya no lo dice, así que el retardo va como marca.
+  const lateMark = fulfillment?.late === true;
 
   return (
     <button
@@ -483,9 +540,7 @@ function DayCell({
       onClick={onSelect}
       aria-pressed={isSelected}
       aria-label={dayAriaLabel(day)}
-      title={
-        day.holidayName ?? (hasPermit && day.leave ? `Con permiso: ${day.leave.typeLabel}` : undefined)
-      }
+      title={dayCellTitle(day)}
       className={cn(
         'flex h-14 flex-col items-center gap-0.5 rounded-lg border p-1 text-left transition-colors',
         '@min-[34rem]/cal:h-[4.75rem] @min-[34rem]/cal:items-stretch @min-[34rem]/cal:p-1.5',
@@ -510,18 +565,39 @@ function DayCell({
               aria-hidden="true"
             />
           )}
+          {lateMark && (
+            <ClockIcon
+              className={cn(
+                'h-3.5 w-3.5 shrink-0',
+                TONE.late.text,
+                // Con la marca del permiso al lado, el reloj espera a que la celda sea ancha.
+                hasPermit && 'hidden @min-[40rem]/cal:block',
+              )}
+              aria-hidden="true"
+            />
+          )}
           {Icon && <Icon className={cn('h-4 w-4 shrink-0', style.text)} aria-hidden="true" />}
         </span>
       </span>
       {label && (
         <span
           className={cn(
-            'hidden truncate text-xs leading-tight font-medium @min-[34rem]/cal:block',
+            'hidden truncate text-xs leading-tight font-medium tabular-nums @min-[34rem]/cal:block',
             style.text,
           )}
         >
           {label}
-          {lateDetail && <span className="hidden @min-[46rem]/cal:inline">{lateDetail}</span>}
+          {wideDetail && (
+            <span
+              className={cn(
+                'hidden',
+                // «102 % de jornada» pide una celda más ancha que «Retardo 15 min».
+                fulfillment ? '@min-[52rem]/cal:inline' : '@min-[46rem]/cal:inline',
+              )}
+            >
+              {wideDetail}
+            </span>
+          )}
         </span>
       )}
       {times && (
@@ -589,8 +665,11 @@ function DayDetail({
     (zone ? timeInZone(ev.occurredAt, zone) : '') || ev.localTime.slice(0, 5);
   const [photo, setPhoto] = useState<PhotoTarget | null>(null);
 
-  const tone = CALENDAR_STATUS_TONES[day.status] ?? 'empty';
-  const statusLabel = CALENDAR_STATUS_LABELS[day.status];
+  // El color y la frase del día: su semáforo si se puede medir; si no, su estado.
+  const tone = dayTone(day);
+  const statusLabel = dayHeadline(day);
+  // El retardo de un día que ya va con el color del semáforo.
+  const lateBadge = dayLateBadge(day);
   const notes = dayNotes(day);
   const deviations = dayDeviations(day);
   const waivers = dayWaivers(day);
@@ -609,10 +688,29 @@ function DayDetail({
     <div className="@container/detail space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <h3 className="text-sm font-semibold">{longDayLabel(day.date)}</h3>
-        {statusLabel && (
-          <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium', TONE[tone].pill)}>
-            {statusLabel}
-          </span>
+        {(statusLabel || lateBadge) && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {statusLabel && (
+              <span
+                className={cn(
+                  'rounded-full px-2 py-0.5 text-xs font-medium tabular-nums',
+                  TONE[tone].pill,
+                )}
+              >
+                {statusLabel}
+              </span>
+            )}
+            {lateBadge && (
+              <span
+                className={cn(
+                  'rounded-full px-2 py-0.5 text-xs font-medium tabular-nums',
+                  TONE.late.pill,
+                )}
+              >
+                {lateBadge}
+              </span>
+            )}
+          </div>
         )}
       </div>
 

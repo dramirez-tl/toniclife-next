@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { AttendanceCalendarDay, AttendanceCalendarDayLeave } from '@/types/hr';
 import {
+  FULFILLMENT_CUTS,
+  dayFulfillment,
   dayLunchProgress,
   dayWorkProgress,
+  fulfillmentLevel,
   lunchAriaLabel,
   lunchHeadline,
   lunchLegend,
   minutesLabel,
+  monthFulfillment,
   scheduledWorkMinutes,
   waivedMinutes,
   workAriaLabel,
@@ -323,6 +327,225 @@ describe('barra de la comida', () => {
   it('no hay barra sin checadas o sin horario', () => {
     expect(dayLunchProgress(day({ eventsCount: 0 }))).toBeNull();
     expect(dayLunchProgress(day({ scheduleBreakMinutes: null }))).toBeNull();
+  });
+});
+
+describe('semáforo del día: cuánto de su jornada cubrió', () => {
+  /** Sábado de 09:00 a 14:00, sin comida (5 h de jornada). */
+  const saturday = {
+    expectedCheckIn: '09:00',
+    expectedCheckOut: '14:00',
+    scheduleBreakMinutes: 0,
+    breakOutTime: null,
+    breakInTime: null,
+    breakMinutes: null,
+    eventsCount: 2,
+  };
+
+  it('los cortes: verde desde 95 %, amarillo desde 80 % y rojo por debajo', () => {
+    expect(FULFILLMENT_CUTS).toEqual({ full: 95, partial: 80 });
+    expect(fulfillmentLevel(112)).toBe('full');
+    expect(fulfillmentLevel(95)).toBe('full');
+    expect(fulfillmentLevel(94)).toBe('partial');
+    expect(fulfillmentLevel(80)).toBe('partial');
+    expect(fulfillmentLevel(79)).toBe('short');
+    expect(fulfillmentLevel(0)).toBe('short');
+  });
+
+  it('un retardo repuesto saliendo más tarde queda en verde, y se sigue diciendo', () => {
+    // Entró 09:25 y salió 18:55: sus 8 h 30 min completas.
+    const fulfillment = dayFulfillment(
+      day({
+        status: 'late',
+        lateMinutes: 15,
+        checkInTime: '09:25',
+        checkOutTime: '18:55',
+        hoursWorked: 8.5,
+      }),
+    )!;
+    expect(fulfillment).toMatchObject({
+      level: 'full',
+      percent: 100,
+      late: true,
+      lateMinutes: 15,
+      missingMinutes: 0,
+    });
+  });
+
+  it('un retardo repuesto acortando la comida, también', () => {
+    // Entró 09:20, comió 40 min y salió a su hora: 280 + 230 = 510 min.
+    const fulfillment = dayFulfillment(
+      day({
+        status: 'late',
+        lateMinutes: 10,
+        checkInTime: '09:20',
+        breakInTime: '14:40',
+        breakMinutes: 40,
+        hoursWorked: 8.5,
+      }),
+    )!;
+    expect(fulfillment.level).toBe('full');
+    expect(fulfillment.percent).toBe(100);
+    expect(fulfillment.late).toBe(true);
+  });
+
+  it('el día de una persona puntual, con las tolerancias del horario, va en verde', () => {
+    // 09:10 a 18:42 con 71 min de comida: 501 de 510 min.
+    const fulfillment = dayFulfillment(
+      day({ checkInTime: '09:10', checkOutTime: '18:42', breakMinutes: 71, hoursWorked: 8.35 }),
+    )!;
+    expect(fulfillment).toMatchObject({ level: 'full', percent: 98, late: false, lateMinutes: 0 });
+  });
+
+  it('llegar a tiempo ya no basta: con la jornada corta no sale en verde', () => {
+    expect(dayFulfillment(day({ hoursWorked: 7.5 }))).toMatchObject({
+      level: 'partial',
+      percent: 88,
+      missingMinutes: 60,
+    });
+    expect(dayFulfillment(day({ hoursWorked: 6 }))).toMatchObject({
+      level: 'short',
+      percent: 71,
+      missingMinutes: 150,
+    });
+  });
+
+  it('el color sigue al porcentaje ya redondeado, que es el que se enseña', () => {
+    // Sábado: 284 de 300 min = 94.67 % → se lee 95 % y va en verde.
+    expect(dayFulfillment(day({ ...saturday, hoursWorked: 4.73 }))).toMatchObject({
+      level: 'full',
+      percent: 95,
+    });
+    // 481 de 510 min = 94.3 % → se lee 94 % y va en amarillo.
+    expect(dayFulfillment(day({ hoursWorked: 8.02 }))).toMatchObject({
+      level: 'partial',
+      percent: 94,
+    });
+  });
+
+  it('lo que cubre un permiso de horario cuenta como cubierto', () => {
+    // Permiso para salir 2 h antes: trabajó 6 h 30 min y el permiso cubre el resto.
+    expect(
+      dayFulfillment(
+        day({
+          checkOutTime: '16:30',
+          hoursWorked: 6.5,
+          leave: leave({ waivedEarlyLeaveMinutes: 120 }),
+        }),
+      ),
+    ).toMatchObject({ level: 'full', percent: 100, permitMinutes: 120, missingMinutes: 0 });
+    // El permiso era de 1 h y se fue 2 h antes: la otra hora sí le falta.
+    expect(
+      dayFulfillment(
+        day({
+          checkOutTime: '16:30',
+          hoursWorked: 6.5,
+          leave: leave({ waivedEarlyLeaveMinutes: 60 }),
+        }),
+      ),
+    ).toMatchObject({ level: 'partial', percent: 88, permitMinutes: 60, missingMinutes: 60 });
+  });
+
+  it('solo se mide un día trabajado contra un horario y ya cerrado', () => {
+    expect(
+      dayFulfillment(day({ status: 'absent', eventsCount: 0, hoursWorked: null })),
+    ).toBeNull();
+    expect(dayFulfillment(day({ status: 'vacation' }))).toBeNull();
+    expect(
+      dayFulfillment(day({ status: 'incomplete', checkOutTime: null, openShift: true })),
+    ).toBeNull();
+    expect(
+      dayFulfillment(day({ status: 'in_progress', checkOutTime: null, openShift: true })),
+    ).toBeNull();
+    expect(
+      dayFulfillment(
+        day({ status: 'no_schedule', expectedCheckIn: null, expectedCheckOut: null }),
+      ),
+    ).toBeNull();
+    // A tiempo, pero su última checada no es la salida: el día sigue abierto.
+    expect(dayFulfillment(day({ openShift: true }))).toBeNull();
+  });
+
+  it('avisa cuando no registró comida y todo el día cuenta como trabajado', () => {
+    // 09:00 a 18:30 sin checar la comida: 9 h 30 min contra 8 h 30 min.
+    const noLunch = { breakOutTime: null, breakInTime: null, breakMinutes: null };
+    const fulfillment = dayFulfillment(day({ ...noLunch, eventsCount: 2, hoursWorked: 9.5 }))!;
+    expect(fulfillment.percent).toBe(112);
+    expect(fulfillment.lunchNotRegistered).toBe(true);
+    // Con su comida registrada no hay nada que avisar.
+    expect(dayFulfillment(day())!.lunchNotRegistered).toBe(false);
+    // Su horario de ese día no lleva comida.
+    expect(dayFulfillment(day({ ...saturday, hoursWorked: 5 }))!.lunchNotRegistered).toBe(false);
+    // Registró la comida cerrando y abriendo el día: sus horas ya no la incluyen.
+    expect(dayFulfillment(day({ ...noLunch, hoursWorked: 8.5 }))!.lunchNotRegistered).toBe(false);
+    // Con permiso de jornada continua lo esperado es no salir a comer.
+    expect(
+      dayFulfillment(
+        day({
+          ...noLunch,
+          eventsCount: 2,
+          checkInTime: '09:10',
+          checkOutTime: '17:50',
+          hoursWorked: 8.67,
+          leave: leave({ type: 'continuous_shift', waivedEarlyLeaveMinutes: 40 }),
+        }),
+      ),
+    ).toMatchObject({ level: 'full', percent: 102, lunchNotRegistered: false });
+  });
+
+  it('avisa cuando salió a comer y no registró su regreso', () => {
+    // 09:00, salida a comer 16:20 y salida 18:34: solo cuentan los 440 min hasta la comida.
+    const fulfillment = dayFulfillment(
+      day({
+        eventsCount: 3,
+        breakOutTime: '16:20',
+        breakInTime: null,
+        breakMinutes: null,
+        checkOutTime: '18:34',
+        hoursWorked: 7.33,
+      }),
+    )!;
+    expect(fulfillment).toMatchObject({
+      level: 'partial',
+      percent: 86,
+      lunchReturnMissing: true,
+      lunchNotRegistered: false,
+    });
+    expect(dayFulfillment(day())!.lunchReturnMissing).toBe(false);
+  });
+});
+
+describe('semáforo del mes', () => {
+  it('cuenta los días de cada color y lo cubierto entre todos', () => {
+    const month = monthFulfillment([
+      day(), // 510 de 510
+      day({ date: '2026-12-10', status: 'late', lateMinutes: 12, hoursWorked: 8.35 }), // 501
+      day({ date: '2026-12-11', hoursWorked: 7.5 }), // 450
+      day({ date: '2026-12-12', hoursWorked: 6 }), // 360
+      // Lo que no se mide no entra en la cuenta.
+      day({ date: '2026-12-14', status: 'absent', eventsCount: 0, hoursWorked: null }),
+      day({ date: '2026-12-15', status: 'incomplete', checkOutTime: null, openShift: true }),
+    ]);
+    // 1,821 de 2,040 min.
+    expect(month).toEqual({
+      days: 4,
+      full: 2,
+      partial: 1,
+      short: 1,
+      percent: 89,
+      level: 'partial',
+    });
+  });
+
+  it('sin días medidos no hay porcentaje', () => {
+    expect(monthFulfillment([])).toEqual({
+      days: 0,
+      full: 0,
+      partial: 0,
+      short: 0,
+      percent: null,
+      level: null,
+    });
   });
 });
 
