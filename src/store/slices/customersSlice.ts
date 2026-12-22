@@ -26,6 +26,11 @@ export interface CustomersState {
   isLoadingDetail: boolean;
   error: string | null;
   filters: CustomerQueryParams;
+  /**
+   * La petición de lista MÁS RECIENTE. Solo su respuesta se muestra: la lista sin filtros puede
+   * tardar varios segundos y, si se busca mientras carga, llegaba después y tapaba el resultado.
+   */
+  listRequestId: string | null;
 }
 
 // Helper to extract error message
@@ -56,6 +61,7 @@ const initialState: CustomersState = {
     sortBy: 'createdAt',
     sortOrder: 'desc',
   },
+  listRequestId: null,
 };
 
 // Async thunks
@@ -288,11 +294,14 @@ const customersSlice = createSlice({
   extraReducers: (builder) => {
     builder
       // Fetch customers
-      .addCase(fetchCustomers.pending, (state) => {
+      .addCase(fetchCustomers.pending, (state, action) => {
+        state.listRequestId = action.meta.requestId;
         state.isLoading = true;
         state.error = null;
       })
       .addCase(fetchCustomers.fulfilled, (state, action) => {
+        // Respuesta de una petición anterior (llegó tarde): la pantalla ya pidió otra cosa.
+        if (action.meta.requestId !== state.listRequestId) return;
         state.isLoading = false;
         state.customers = action.payload.data;
         state.total = action.payload.total;
@@ -301,6 +310,7 @@ const customersSlice = createSlice({
         state.totalPages = action.payload.totalPages;
       })
       .addCase(fetchCustomers.rejected, (state, action) => {
+        if (action.meta.requestId !== state.listRequestId) return;
         state.isLoading = false;
         state.error = action.payload as string;
       })
