@@ -39,6 +39,7 @@ import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { getMlmTypeConfig } from '@/lib/mlmType';
+import { CUSTOMER_NUMBER_MAX_DIGITS, customerNumberDigits } from '@/lib/customer-number';
 import {
   canSeeRfcInList,
   isBilledToOther,
@@ -568,13 +569,18 @@ export function DistribuidoresTab() {
               </div>
             </div>
 
-            {/* Búsqueda exacta por número de distribuidor */}
+            {/* Búsqueda exacta por número de distribuidor: solo números */}
             <div className="lg:col-span-2">
               <input
                 type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={CUSTOMER_NUMBER_MAX_DIGITS}
+                autoComplete="off"
+                aria-label="Número de distribuidor"
                 placeholder="No. Distribuidor"
                 value={customerNumberInput}
-                onChange={(e) => setCustomerNumberInput(e.target.value)}
+                onChange={(e) => setCustomerNumberInput(customerNumberDigits(e.target.value))}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     e.preventDefault();

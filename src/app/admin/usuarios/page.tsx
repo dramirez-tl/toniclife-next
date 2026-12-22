@@ -51,6 +51,7 @@ import { DistribuidoresTab } from '@/components/admin/users/DistribuidoresTab';
 import { BranchChecklist } from '@/components/admin/users/BranchChecklist';
 import { EmployeeAvatar } from '@/components/admin/hr/EmployeeAvatar';
 import { getMlmTypeConfig } from '@/lib/mlmType';
+import { CUSTOMER_NUMBER_MAX_DIGITS, customerNumberDigits } from '@/lib/customer-number';
 import { getUserTypeConfig, SELECTABLE_USER_TYPES } from '@/lib/userType';
 import type { Role } from '@/types/role';
 import { PermissionGuard } from '@/components/auth';
@@ -965,13 +966,18 @@ function UsuariosContent() {
                     </div>
                   </div>
 
-                  {/* Customer Number Exact Search */}
+                  {/* Customer Number Exact Search: solo números, igual que en «Distribuidores y clientes» */}
                   <div className="lg:col-span-2">
                     <input
                       type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      maxLength={CUSTOMER_NUMBER_MAX_DIGITS}
+                      autoComplete="off"
+                      aria-label="Número de distribuidor"
                       placeholder="No. Distribuidor"
                       value={customerNumberInput}
-                      onChange={(e) => setCustomerNumberInput(e.target.value)}
+                      onChange={(e) => setCustomerNumberInput(customerNumberDigits(e.target.value))}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') {
                           e.preventDefault();
