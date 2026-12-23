@@ -55,6 +55,7 @@ import { useAppSelector } from '@/store/hooks';
 import { selectUserPermissions, selectUserRoles } from '@/store/slices/authSlice';
 import type { PayrollReceiver, PayrollReceiverField } from '@/types/payroll-receiver';
 import { ReceiverContactCard } from './ReceiverContactCard';
+import { TaxCertificateReader } from './TaxCertificateReader';
 
 /** Lo que el panel necesita saber del recibo pendiente para ofrecer "timbrar". */
 export interface PayrollReceiverStampContext {
@@ -172,6 +173,8 @@ function PayrollReceiverForm({ receiver, stamp, onStamped, readOnly, onRefresh }
       permissions.includes(`${permission.split(':')[0]}:*`));
   const canEditContact = can('customers:update');
   const canEditBilling = can('billing:manage');
+  // Leer la constancia pide lo mismo que ver el expediente (el PDF trae datos personales).
+  const canReadCertificate = can('commissions:validate') || can('mlm:admin');
   const fiscalEditor = useCustomerFiscalEditor(onRefresh);
 
   // Abre con lo guardado en su perfil de nómina.
@@ -198,6 +201,14 @@ function PayrollReceiverForm({ receiver, stamp, onStamped, readOnly, onRefresh }
     if (field !== 'zipCode' && field !== 'name') {
       setNeedsConfirm(false);
       setConfirmed(false);
+    }
+  };
+
+  /** Lo que se leyó de su constancia entra como si se hubiera tecleado: se revisa y se guarda igual. */
+  const applyCertificate = (patch: Partial<PayrollReceiverDraft>) => {
+    for (const field of ['name', 'rfc', 'curp', 'zipCode'] as const) {
+      const value = patch[field];
+      if (value) set(field, value);
     }
   };
 
@@ -304,6 +315,10 @@ function PayrollReceiverForm({ receiver, stamp, onStamped, readOnly, onRefresh }
           })()}
 
         <ReceiverContactCard receiver={r} canEdit={canEditContact} />
+
+        {canReadCertificate && (
+          <TaxCertificateReader customerId={customerId} draft={draft} canEditName={canEditName} disabled={busy} onApply={applyCertificate} />
+        )}
 
         <Card title="Datos con los que sale su recibo">
           <p className="mb-3 text-sm text-gray-600">

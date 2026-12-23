@@ -43,6 +43,7 @@ import type {
   TaxRegimeHistoryEntry,
 } from '@/types/treasury-readiness';
 import { isPaymentDocumentKey, isReadinessStatus } from '@/types/treasury-readiness';
+import type { TaxCertificateReading } from '@/types/tax-certificate';
 
 const BASE = '/customers/payment-readiness';
 const PAGE_MAX = 100;
@@ -662,6 +663,22 @@ class TreasuryReadinessService {
           }
         : undefined,
     });
+  }
+
+  /**
+   * POST /customers/payment-readiness/:customerId/tax-certificate/read (multipart `file`, solo PDF).
+   * El servidor lee la Constancia de Situación Fiscal y devuelve sus datos con las comprobaciones.
+   * Solo lee: no guarda el archivo ni cambia datos del distribuidor.
+   */
+  async readTaxCertificate(customerId: string, file: File): Promise<TaxCertificateReading> {
+    const form = new FormData();
+    form.append('file', file, file.name);
+    const { data } = await api.post<TaxCertificateReading>(
+      `${BASE}/${encodeURIComponent(customerId)}/tax-certificate/read`,
+      form,
+      { headers: { 'Content-Type': 'multipart/form-data' } },
+    );
+    return data;
   }
 
   /** POST /customers/payment-readiness/:customerId/review */

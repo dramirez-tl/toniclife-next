@@ -25,6 +25,7 @@ import type {
   SatSuggestionMap,
   TaxRegimeHistoryEntry,
 } from '@/types/treasury-readiness';
+import type { TaxCertificateReading } from '@/types/tax-certificate';
 
 export const readinessKeys = {
   all: ['treasury-readiness'] as const,
@@ -117,6 +118,16 @@ export function useUploadReadinessDocument() {
     mutationFn: ({ customerId, document, file, onProgress }) =>
       treasuryReadinessService.uploadDocument(customerId, document, file, onProgress),
     onSuccess: (_r, vars) => invalidate(vars.customerId),
+  });
+}
+
+/**
+ * Lee la Constancia de Situación Fiscal (PDF) de un distribuidor. Mutación porque cada lectura
+ * cuesta y queda auditada; no invalida nada: el servidor solo lee.
+ */
+export function useReadTaxCertificate() {
+  return useMutation<TaxCertificateReading, unknown, { customerId: string; file: File }>({
+    mutationFn: ({ customerId, file }) => treasuryReadinessService.readTaxCertificate(customerId, file),
   });
 }
 
