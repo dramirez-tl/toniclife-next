@@ -10,11 +10,15 @@
 //    API gatea por rol sin un permiso sembrado; así el front no copia la lista
 //    de roles del API. Un hijo con `access` puede asomar dentro de un módulo
 //    superAdminOnly (el padre aparece solo con esos hijos).
+//  - access en un MÓDULO: aparece cuando la sonda lo concede (hoy «Conector de
+//    IA»: es de todo el personal, pero solo se enseña cuando ya está encendido
+//    en el servidor). Si además trae `permissions`, quien los tenga lo ve
+//    siempre (Sistemas lo necesita a la vista para encenderlo y revisarlo).
 
 import type { ComponentType } from 'react';
 
 /** Accesos que se deciden con una sonda al API (no con permisos). */
-export type NavAccessKey = 'legacySyncRead';
+export type NavAccessKey = 'legacySyncRead' | 'mcpReady';
 export type NavAccess = Partial<Record<NavAccessKey, boolean>>;
 
 export interface NavChild {
@@ -44,6 +48,9 @@ export interface NavItem {
   // Visible EXCLUSIVAMENTE para el rol super_admin (ignora permisos); solo
   // asoman para otros los hijos con `access` concedido.
   superAdminOnly?: boolean;
+  // Módulo decidido por una sonda al API: visible si la sonda lo concede o si
+  // el rol trae alguno de sus `permissions`. Solo para módulos sin hijos.
+  access?: NavAccessKey;
 }
 
 // Función para verificar si el usuario tiene al menos uno de los permisos requeridos
@@ -102,6 +109,12 @@ export function filterNavigation(
       return children.length ? [{ ...item, children }] : [];
     }
     if (ctx.branchScoped && item.hideWhenBranchScoped) return [];
+    if (item.access !== undefined) {
+      const granted =
+        access[item.access] === true ||
+        (!!item.permissions?.length && hasAnyPermission(ctx.permissions, item.permissions));
+      return granted ? [item] : [];
+    }
     const parentAllowed = hasAnyPermission(ctx.permissions, item.permissions);
     if (!item.children) return parentAllowed ? [item] : [];
     // Hijo con acceso por sonda: se decide por ella. Con permisos propios: por

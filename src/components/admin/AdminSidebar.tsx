@@ -38,14 +38,20 @@ import {
   WrenchScrewdriverIcon,
   TicketIcon,
   LifebuoyIcon,
+  SparklesIcon,
 } from '@heroicons/react/24/outline';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { logoutAsync, selectUser, selectUserPermissions } from '@/store/slices/authSlice';
 import { toast } from 'sonner';
 import { useLegacySyncReadProbe } from '@/hooks/useMaintenance';
-import { filterNavigation, type NavChild, type NavItem } from '@/lib/admin-nav-filter';
+import { useMcpReadyProbe } from '@/hooks/useMcp';
+import { filterNavigation, hasAnyPermission, type NavChild, type NavItem } from '@/lib/admin-nav-filter';
 import { LEGACY_SYNC_PAGE, legacySyncReadAccess } from '@/lib/legacy-sync/access';
 import { isBranchScopedUser } from '@/lib/branch-scope';
+
+const MCP_PAGE = '/admin/conector-ia';
+// Lo que ve cualquier persona del admin aunque su rol no tenga módulos.
+const UNIVERSAL_PAGES = new Set(['/admin', MCP_PAGE]);
 
 // Navegación con permisos requeridos
 const navigation: NavItem[] = [
@@ -376,6 +382,15 @@ const navigation: NavItem[] = [
       },
     ],
   },
+  // Conector de IA (MCP, mig 243): es de todo el personal, sin permiso propio. Se enseña
+  // cuando el API dice que ya está encendido (sonda); Sistemas (mcp:manage) lo ve siempre.
+  {
+    name: 'Conector de IA',
+    href: MCP_PAGE,
+    icon: SparklesIcon,
+    access: 'mcpReady',
+    permissions: ['mcp:manage'],
+  },
   {
     name: 'Sistema',
     href: '/admin/sistema',
@@ -433,6 +448,11 @@ export function AdminSidebar({ mobile = false, collapsed = false, onNavigate }: 
       error: syncProbe.error,
       loading: syncProbe.isLoading,
     }) === 'allowed';
+  // Conector de IA: una sola consulta de estado por carga (sin insistir). Quien
+  // lo administra (o super_admin) lo ve sin preguntar.
+  const managesMcp = isSuperAdmin || hasAnyPermission(userPermissions, ['mcp:manage']);
+  const mcpProbe = useMcpReadyProbe({ enabled: !!user && !managesMcp });
+  const mcpReady = !!mcpProbe.data?.ready && !!mcpProbe.data?.staff;
   // Sesión acotada por sucursal (CEDEAS Supervisor): se esconden los reportes
   // globales que el API le niega.
   const branchScoped = isBranchScopedUser(user);
@@ -441,14 +461,14 @@ export function AdminSidebar({ mobile = false, collapsed = false, onNavigate }: 
       filterNavigation(navigation, {
         isSuperAdmin,
         permissions: userPermissions,
-        access: { legacySyncRead },
+        access: { legacySyncRead, mcpReady },
         branchScoped,
       }),
-    [isSuperAdmin, userPermissions, legacySyncRead, branchScoped],
+    [isSuperAdmin, userPermissions, legacySyncRead, mcpReady, branchScoped],
   );
 
   // Rol sin ningún módulo concedido: solo verá Panel Principal + aviso.
-  const hasNoModules = filteredNavigation.length <= 1;
+  const hasNoModules = filteredNavigation.every((item) => UNIVERSAL_PAGES.has(item.href));
 
   const handleLogout = async () => {
     try {
