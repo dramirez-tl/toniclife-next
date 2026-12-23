@@ -176,7 +176,7 @@ function Ready({ status }: { status: McpAccessStatus }) {
                     </li>
                     <li>
                       <strong>Todo queda registrado</strong> a tu nombre: qué consultaste, cuándo y desde qué
-                      programa. Hasta {status.limits.callsPerMinute} consultas por minuto por token.
+                      programa. Hasta {status.limits.callsPerMinute} consultas por minuto por persona.
                     </li>
                     <li>
                       <strong>Datos sensibles ocultos.</strong> RFC, CURP, cuentas bancarias y contraseñas no
@@ -189,6 +189,10 @@ function Ready({ status }: { status: McpAccessStatus }) {
                     <li>
                       <strong>El token es como tu contraseña.</strong> No lo compartas; si lo pierdes, revócalo y
                       crea otro.
+                    </li>
+                    <li>
+                      <strong>Si cambias tu contraseña,</strong> los tokens que ya tenías dejan de servir: crea
+                      nuevos.
                     </li>
                   </ul>
                 </CardContent>
