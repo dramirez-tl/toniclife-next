@@ -452,7 +452,8 @@ export function AdminSidebar({ mobile = false, collapsed = false, onNavigate }: 
   // lo administra (o super_admin) lo ve sin preguntar.
   const managesMcp = isSuperAdmin || hasAnyPermission(userPermissions, ['mcp:manage']);
   const mcpProbe = useMcpReadyProbe({ enabled: !!user && !managesMcp });
-  const mcpReady = !!mcpProbe.data?.ready && !!mcpProbe.data?.staff;
+  // «Listo» = tokens personales encendidos, o el inicio de sesión de las aplicaciones (mig 244).
+  const mcpReady = (!!mcpProbe.data?.ready || !!mcpProbe.data?.oauth?.ready) && !!mcpProbe.data?.staff;
   // Sesión acotada por sucursal (CEDEAS Supervisor): se esconden los reportes
   // globales que el API le niega.
   const branchScoped = isBranchScopedUser(user);

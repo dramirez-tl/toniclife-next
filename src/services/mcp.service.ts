@@ -13,6 +13,9 @@ import type {
   McpCreatedToken,
   McpMyCallsParams,
   McpMyTools,
+  McpOAuthClient,
+  McpOAuthConsentResult,
+  McpOAuthConsentView,
   McpPage,
   McpSummary,
   McpToken,
@@ -52,7 +55,29 @@ class McpService {
     return data;
   }
 
+  // ── Inicio de sesión: la pantalla «Autorizar» (la solicitud viene firmada por el API) ──
+
+  async describeOAuth(request: string): Promise<McpOAuthConsentView> {
+    const { data } = await api.post<McpOAuthConsentView>(`${BASE}/oauth/describe`, { request });
+    return data;
+  }
+
+  async approveOAuth(request: string): Promise<McpOAuthConsentResult> {
+    const { data } = await api.post<McpOAuthConsentResult>(`${BASE}/oauth/approve`, { request });
+    return data;
+  }
+
+  async denyOAuth(request: string): Promise<McpOAuthConsentResult> {
+    const { data } = await api.post<McpOAuthConsentResult>(`${BASE}/oauth/deny`, { request });
+    return data;
+  }
+
   // ── Sistemas (permiso mcp:manage) ──
+
+  async adminOAuthClients(): Promise<McpOAuthClient[]> {
+    const { data } = await api.get<McpOAuthClient[]>(`${BASE}/admin/oauth-clients`);
+    return data;
+  }
 
   async adminSummary(): Promise<McpSummary> {
     const { data } = await api.get<McpSummary>(`${BASE}/admin/summary`);

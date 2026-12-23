@@ -55,8 +55,17 @@ export function McpCopyBlock({
   );
 }
 
-export function McpConnectGuide({ url, token }: { url: string; token?: string | null }) {
-  const guides = mcpProgramGuides(url, token);
+export function McpConnectGuide({
+  url,
+  token,
+  oauthUrl,
+}: {
+  url: string;
+  token?: string | null;
+  /** Dirección con inicio de sesión, si el servidor la tiene encendida. */
+  oauthUrl?: string | null;
+}) {
+  const guides = mcpProgramGuides(url, token, oauthUrl);
   return (
     <Tabs defaultValue={guides[0].id}>
       <TabsList className="flex w-full flex-wrap justify-start gap-1 group-data-[orientation=horizontal]/tabs:h-auto">
@@ -79,10 +88,10 @@ export function McpConnectGuide({ url, token }: { url: string; token?: string | 
             <McpCopyBlock
               label={guide.codeLabel}
               value={guide.code}
-              copiedMessage={token ? 'Copiado (incluye tu token)' : 'Copiado'}
+              copiedMessage={token && guide.auth === 'token' ? 'Copiado (incluye tu token)' : 'Copiado'}
             />
           )}
-          {guide.available && !token && guide.id !== 'claude-app' && (
+          {guide.available && guide.auth === 'token' && !token && guide.id !== 'claude-app' && (
             <p className="text-xs text-muted-foreground">
               Cambia <span className="font-mono">PEGA_AQUI_TU_TOKEN</span> por tu token. Si ya no lo tienes, crea
               uno nuevo: el sistema no lo guarda y no puede volver a mostrarlo.

@@ -2,6 +2,8 @@
 
 // Vista de Sistemas (permiso mcp:manage): quién tiene tokens, cuánto se usa el conector y la
 // bitácora de todos. Desde aquí se revoca el token de cualquier persona, con motivo.
+// Las aplicaciones conectadas con inicio de sesión (mig 244) salen en la misma tabla, y abajo
+// la lista de las aplicaciones que se han registrado.
 
 import { useState } from 'react';
 import { MagnifyingGlassIcon, XMarkIcon } from '@heroicons/react/24/outline';
@@ -18,10 +20,24 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
-import { useAdminRevokeMcpToken, useMcpAdminCalls, useMcpAdminSummary, useMcpAdminTokens } from '@/hooks/useMcp';
+import {
+  useAdminRevokeMcpToken,
+  useMcpAdminCalls,
+  useMcpAdminOAuthClients,
+  useMcpAdminSummary,
+  useMcpAdminTokens,
+} from '@/hooks/useMcp';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { apiErrorMessage } from '@/lib/api-error';
-import { MCP_STATUS_BADGE, MCP_STATUS_LABEL, mcpDateTime, mcpExpiresSoon, mcpExpiryText } from '@/lib/mcp';
+import {
+  MCP_STATUS_BADGE,
+  MCP_STATUS_LABEL,
+  mcpConnectionExpiryText,
+  mcpDateTime,
+  mcpExpiresSoon,
+  mcpExpiryText,
+  mcpTokenKind,
+} from '@/lib/mcp';
 import type { McpAdminToken, McpTokenStatusFilter } from '@/types/mcp';
 
 const PAGE_SIZE = 25;
@@ -48,8 +64,10 @@ function Tile({ label, value, tone }: { label: string; value: number | undefined
   );
 }
 
-export function McpAdminPanel({ now }: { now: number }) {
+export function McpAdminPanel({ now, showApps = false }: { now: number; showApps?: boolean }) {
   const summary = useMcpAdminSummary();
+  // Aplicaciones registradas para el inicio de sesión (solo si el API ya lo tiene).
+  const clients = useMcpAdminOAuthClients(showApps);
 
   // Tokens de todos
   const [status, setStatus] = useState<McpTokenStatusFilter>('active');
@@ -88,7 +106,11 @@ export function McpAdminPanel({ now }: { now: number }) {
     if (!toRevoke || cleanReason.length < 3) return;
     try {
       await revoke.mutateAsync({ tokenId: toRevoke.id, reason: cleanReason });
-      toast.success(`Token «${toRevoke.name}» de ${toRevoke.userName} revocado.`);
+      toast.success(
+        mcpTokenKind(toRevoke) === 'oauth'
+          ? `Aplicación «${toRevoke.name}» de ${toRevoke.userName} desconectada.`
+          : `Token «${toRevoke.name}» de ${toRevoke.userName} revocado.`,
+      );
       setToRevoke(null);
       setReason('');
     } catch (err) {
@@ -102,6 +124,9 @@ export function McpAdminPanel({ now }: { now: number }) {
     <div className="space-y-6">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Tile label="Tokens activos" value={summary.data?.activeTokens} />
+        {showApps && summary.data?.activeConnections !== undefined && (
+          <Tile label="Aplicaciones conectadas" value={summary.data.activeConnections} />
+        )}
         <Tile label="Personas con token" value={summary.data?.usersWithTokens} />
         <Tile label="Vencen en 14 días" value={summary.data?.expiringSoon} tone="warn" />
         <Tile label="Consultas, últimas 24 h" value={summary.data?.calls24h} />
@@ -197,14 +222,22 @@ export function McpAdminPanel({ now }: { now: number }) {
                         </TableCell>
                         <TableCell>
                           {token.name}
-                          <span className="block font-mono text-xs text-muted-foreground">{token.prefix}…</span>
+                          {mcpTokenKind(token) === 'oauth' ? (
+                            <span className="block text-xs text-muted-foreground">
+                              Aplicación conectada (inicio de sesión)
+                            </span>
+                          ) : (
+                            <span className="block font-mono text-xs text-muted-foreground">{token.prefix}…</span>
+                          )}
                         </TableCell>
                         <TableCell>
                           <div className="flex flex-wrap items-center gap-1.5">
                             <Badge variant={MCP_STATUS_BADGE[token.status]}>{MCP_STATUS_LABEL[token.status]}</Badge>
                             {mcpExpiresSoon(token, now) && <Badge variant="warning">Por vencer</Badge>}
                           </div>
-                          <span className="block text-xs text-muted-foreground">{mcpExpiryText(token, now)}</span>
+                          <span className="block text-xs text-muted-foreground">
+                            {mcpTokenKind(token) === 'oauth' ? mcpConnectionExpiryText(token) : mcpExpiryText(token, now)}
+                          </span>
                           {token.status === 'revoked' && (
                             <span className="block text-xs text-muted-foreground">
                               {[token.revokedByName && `Por ${token.revokedByName}`, token.revokeReason]
@@ -275,6 +308,72 @@ export function McpAdminPanel({ now }: { now: number }) {
         </CardContent>
       </Card>
 
+      {showApps && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Aplicaciones registradas</CardTitle>
+            <CardDescription>
+              Las aplicaciones que han pedido conectarse con inicio de sesión (se registran solas la primera
+              vez). Solo se aceptan las que regresan a Claude, a ChatGPT o a un programa en la computadora de la
+              persona.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {clients.isLoading ? (
+              <Skeleton className="h-10 w-full" />
+            ) : clients.isError ? (
+              <p className="text-sm text-destructive">
+                {apiErrorMessage(clients.error, 'No se pudieron cargar las aplicaciones.')}
+              </p>
+            ) : (clients.data ?? []).length === 0 ? (
+              <p className="text-sm text-muted-foreground">Todavía no se ha registrado ninguna aplicación.</p>
+            ) : (
+              <div className="overflow-x-auto rounded-lg border border-border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Aplicación</TableHead>
+                      <TableHead>Regresa a</TableHead>
+                      <TableHead>Registrada</TableHead>
+                      <TableHead>Última vez</TableHead>
+                      <TableHead className="text-right">Conexiones vigentes</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {(clients.data ?? []).map((client) => (
+                      <TableRow key={client.id}>
+                        <TableCell>
+                          <span className="font-medium">{client.name}</span>
+                          {client.disabledAt && (
+                            <Badge variant="destructive" className="ml-2">
+                              Inhabilitada
+                            </Badge>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                          {client.redirectUris.map((uri) => (
+                            <span key={uri} className="block">
+                              {uri}
+                            </span>
+                          ))}
+                        </TableCell>
+                        <TableCell className="text-sm">{mcpDateTime(client.createdAt)}</TableCell>
+                        <TableCell className="text-sm">
+                          {client.lastSeenAt ? mcpDateTime(client.lastSeenAt) : 'Sin uso'}
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {client.activeConnections.toLocaleString('es-MX')}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
       <Card>
         <CardHeader>
           <CardTitle>Bitácora de consultas</CardTitle>
@@ -337,10 +436,15 @@ export function McpAdminPanel({ now }: { now: number }) {
       <Dialog open={!!toRevoke} onOpenChange={(open) => !open && closeRevoke()}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Revocar token</DialogTitle>
+            <DialogTitle>
+              {toRevoke && mcpTokenKind(toRevoke) === 'oauth' ? 'Desconectar aplicación' : 'Revocar token'}
+            </DialogTitle>
             <DialogDescription>
               «{toRevoke?.name}» de {toRevoke?.userName}. Deja de funcionar de inmediato y no se puede deshacer; la
-              persona tendrá que crear uno nuevo.
+              persona tendrá que{' '}
+              {toRevoke && mcpTokenKind(toRevoke) === 'oauth'
+                ? 'volver a iniciar sesión desde la aplicación.'
+                : 'crear uno nuevo.'}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-1.5">
@@ -364,7 +468,11 @@ export function McpAdminPanel({ now }: { now: number }) {
               onClick={() => void confirmRevoke()}
               disabled={cleanReason.length < 3 || revoke.isPending}
             >
-              {revoke.isPending ? 'Revocando…' : 'Revocar token'}
+              {revoke.isPending
+                ? 'Revocando…'
+                : toRevoke && mcpTokenKind(toRevoke) === 'oauth'
+                  ? 'Desconectar'
+                  : 'Revocar token'}
             </Button>
           </DialogFooter>
         </DialogContent>

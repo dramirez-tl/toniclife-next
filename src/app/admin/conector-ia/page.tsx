@@ -9,6 +9,10 @@
 //
 // La pantalla es de todo el personal del admin (sin permiso especial): cada quien ve y revoca
 // SUS tokens. La pestaña «Sistemas» pide el permiso mcp:manage.
+//
+// Segunda etapa (Diego, 23-dic-2026: «empieza la segunda etapa con OAuth en staging»): la app
+// de Claude y ChatGPT entran con el usuario del admin, sin token (mig 244). Se enciende aparte
+// (status.oauth); las aplicaciones conectadas salen en la misma lista que los tokens.
 
 import { Suspense, useEffect, useState } from 'react';
 import { SparklesIcon } from '@heroicons/react/24/outline';
@@ -128,15 +132,23 @@ function Ready({ status }: { status: McpAccessStatus }) {
   }, []);
 
   const url = mcpEndpointUrl(api.defaults.baseURL ?? '', status.endpointPath);
+  // Dirección con inicio de sesión (la da el API ya completa), solo si está encendida aquí.
+  const oauthUrl = status.oauth?.ready ? status.oauth.url : null;
 
   return (
     <div className="space-y-4">
-      {!status.enabledHere && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          <strong>El conector está apagado en este servidor.</strong> Puedes ver y revocar tus tokens, pero no
-          crear nuevos ni conectarte hasta que Sistemas lo encienda.
-        </div>
-      )}
+      {!status.enabledHere &&
+        (oauthUrl ? (
+          <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <strong>En este servidor los tokens personales están apagados.</strong> Sí puedes conectar la app de
+            Claude o ChatGPT con tu inicio de sesión (pasos a la derecha), y ver o revocar lo que ya tengas.
+          </div>
+        ) : (
+          <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <strong>El conector está apagado en este servidor.</strong> Puedes ver y revocar tus tokens, pero no
+            crear nuevos ni conectarte hasta que Sistemas lo encienda.
+          </div>
+        ))}
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="flex w-full flex-wrap justify-start gap-1 group-data-[orientation=horizontal]/tabs:h-auto sm:w-fit">
@@ -192,8 +204,14 @@ function Ready({ status }: { status: McpAccessStatus }) {
                     </li>
                     <li>
                       <strong>Si cambias tu contraseña,</strong> los tokens que ya tenías dejan de servir: crea
-                      nuevos.
+                      nuevos.{oauthUrl && ' Las aplicaciones conectadas también se cierran: vuelve a conectarlas.'}
                     </li>
+                    {oauthUrl && (
+                      <li>
+                        <strong>Autoriza solo lo que tú iniciaste.</strong> La pantalla «Autorizar» aparece
+                        cuando conectas una aplicación; si te llega por un enlace que no pediste, cancela.
+                      </li>
+                    )}
                   </ul>
                 </CardContent>
               </Card>
@@ -202,12 +220,13 @@ function Ready({ status }: { status: McpAccessStatus }) {
               <CardHeader>
                 <CardTitle>Cómo conectarlo</CardTitle>
                 <CardDescription>
-                  Crea tu token y sigue los pasos del programa que uses. Al crear el token te damos estos mismos
-                  pasos ya con el token puesto.
+                  {oauthUrl
+                    ? 'La app de Claude y ChatGPT entran con tu inicio de sesión, sin token. Los demás programas usan un token: créalo y sigue sus pasos.'
+                    : 'Crea tu token y sigue los pasos del programa que uses. Al crear el token te damos estos mismos pasos ya con el token puesto.'}
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <McpConnectGuide url={url} />
+                <McpConnectGuide url={url} oauthUrl={oauthUrl} />
               </CardContent>
             </Card>
           </div>
@@ -240,13 +259,13 @@ function Ready({ status }: { status: McpAccessStatus }) {
 
         {canManage && (
           <TabsContent value="admin" className="mt-4">
-            <McpAdminPanel now={now} />
+            <McpAdminPanel now={now} showApps={status.oauth !== undefined} />
           </TabsContent>
         )}
       </Tabs>
 
       {creating && (
-        <McpCreateTokenDialog open onOpenChange={setCreating} limits={status.limits} url={url} />
+        <McpCreateTokenDialog open onOpenChange={setCreating} limits={status.limits} url={url} oauthUrl={oauthUrl} />
       )}
     </div>
   );
