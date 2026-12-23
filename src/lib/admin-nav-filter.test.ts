@@ -175,6 +175,57 @@ describe('filterNavigation', () => {
   });
 });
 
+describe('módulo con acceso por sonda (Conector de IA)', () => {
+  const nav: NavItem[] = [
+    { name: 'Panel Principal', href: '/admin', icon: Icon },
+    {
+      name: 'Conector de IA',
+      href: '/admin/conector-ia',
+      icon: Icon,
+      access: 'mcpReady',
+      permissions: ['mcp:manage'],
+    },
+  ];
+
+  it('apagado en el servidor: el personal no lo ve', () => {
+    expect(names(filterNavigation(nav, { isSuperAdmin: false, permissions: ['billing:read'] }))).toEqual([
+      'Panel Principal',
+    ]);
+    expect(
+      names(
+        filterNavigation(nav, {
+          isSuperAdmin: false,
+          permissions: ['billing:read'],
+          access: { mcpReady: false },
+        }),
+      ),
+    ).toEqual(['Panel Principal']);
+  });
+
+  it('encendido: lo ve cualquier persona del admin, aun sin permisos', () => {
+    expect(
+      names(filterNavigation(nav, { isSuperAdmin: false, permissions: [], access: { mcpReady: true } })),
+    ).toEqual(['Panel Principal', 'Conector de IA']);
+  });
+
+  it('Sistemas (mcp:manage) y super_admin lo ven aunque esté apagado', () => {
+    expect(names(filterNavigation(nav, { isSuperAdmin: false, permissions: ['mcp:manage'] }))).toEqual([
+      'Panel Principal',
+      'Conector de IA',
+    ]);
+    expect(names(filterNavigation(nav, { isSuperAdmin: true, permissions: [] }))).toEqual([
+      'Panel Principal',
+      'Conector de IA',
+    ]);
+  });
+
+  it('la sonda de otro módulo no lo enciende', () => {
+    expect(
+      names(filterNavigation(nav, { isSuperAdmin: false, permissions: [], access: { legacySyncRead: true } })),
+    ).toEqual(['Panel Principal']);
+  });
+});
+
 describe('hasAnyPermission', () => {
   it('exacto, comodín de módulo y global', () => {
     expect(hasAnyPermission([], undefined)).toBe(true);
