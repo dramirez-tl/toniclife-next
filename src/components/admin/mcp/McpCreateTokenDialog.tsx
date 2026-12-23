@@ -22,9 +22,11 @@ interface Props {
   onOpenChange: (open: boolean) => void;
   limits: McpAccessStatus['limits'];
   url: string;
+  /** Dirección con inicio de sesión, si está encendida (para la nota de los planes de equipo). */
+  oauthUrl?: string | null;
 }
 
-export function McpCreateTokenDialog({ open, onOpenChange, limits, url }: Props) {
+export function McpCreateTokenDialog({ open, onOpenChange, limits, url, oauthUrl }: Props) {
   const create = useCreateMcpToken();
   const [name, setName] = useState('');
   const [days, setDays] = useState(String(limits.defaultExpiryDays));
@@ -77,7 +79,7 @@ export function McpCreateTokenDialog({ open, onOpenChange, limits, url }: Props)
               <McpCopyBlock label="Tu token" value={created.token} copiedMessage="Token copiado" />
               <div className="space-y-2">
                 <p className="text-sm font-medium">Conéctalo a tu programa</p>
-                <McpConnectGuide url={url} token={created.token} />
+                <McpConnectGuide url={url} token={created.token} oauthUrl={oauthUrl} />
               </div>
             </div>
             <DialogFooter>

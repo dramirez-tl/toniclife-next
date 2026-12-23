@@ -1,7 +1,24 @@
 // mcp.ts - Conector de IA (MCP): tokens personales para consultar el sistema desde un asistente.
-// Espejo de lo que contesta el API en /mcp-access (mig 243).
+// Espejo de lo que contesta el API en /mcp-access (mig 243) y, desde la mig 244, del inicio de
+// sesión con el usuario del admin (aplicaciones conectadas).
 
 export type McpTokenStatus = 'active' | 'expired' | 'revoked';
+
+/** `personal` = token que la persona creó y pegó; `oauth` = aplicación que conectó iniciando sesión. */
+export type McpTokenKind = 'personal' | 'oauth';
+
+/** Inicio de sesión con el usuario del admin (app de Claude, ChatGPT). Se enciende aparte. */
+export interface McpOAuthStatus {
+  enabledHere: boolean;
+  /** La base ya tiene las tablas (migración 244). */
+  schema: boolean;
+  /** Encendido, con dirección pública y con la base lista. */
+  ready: boolean;
+  endpointPath: string;
+  /** La dirección completa que se pega en la aplicación (null si no está listo). */
+  url: string | null;
+  maxConnections: number;
+}
 
 export interface McpAccessStatus {
   /** El conector está encendido en este servidor. */
@@ -22,6 +39,8 @@ export interface McpAccessStatus {
     defaultExpiryDays: number;
     callsPerMinute: number;
   };
+  /** Ausente si el API es anterior al inicio de sesión. */
+  oauth?: McpOAuthStatus;
 }
 
 /** Un token en pantalla. El token completo NUNCA viene aquí. */
@@ -30,6 +49,8 @@ export interface McpToken {
   name: string;
   /** Primeros caracteres, para reconocerlo. */
   prefix: string;
+  /** Ausente si el API es anterior al inicio de sesión: es un token personal. */
+  kind?: McpTokenKind;
   scope: string;
   status: McpTokenStatus;
   createdAt: string;
@@ -113,8 +134,42 @@ export interface McpPage<T> {
   totalPages: number;
 }
 
+/** Lo que enseña la pantalla «Autorizar» antes de que la persona decida. */
+export interface McpOAuthConsentView {
+  clientName: string;
+  /** A dónde regresa la persona al autorizar («claude.ai», «localhost»…). */
+  redirectHost: string;
+  /** La aplicación corre en la propia computadora de la persona. */
+  local: boolean;
+  expiresAt: string;
+  connections: number;
+  maxConnections: number;
+}
+
+/** A dónde debe ir el navegador después de autorizar o cancelar. */
+export interface McpOAuthConsentResult {
+  redirectTo: string;
+  clientName: string;
+  redirectHost: string;
+  /** Identificador de la aplicación registrada. Ausente en un API anterior. */
+  clientId?: string;
+}
+
+/** Una aplicación registrada para el inicio de sesión (vista de Sistemas). */
+export interface McpOAuthClient {
+  id: string;
+  name: string;
+  redirectUris: string[];
+  createdAt: string;
+  lastSeenAt: string | null;
+  disabledAt: string | null;
+  activeConnections: number;
+}
+
 export interface McpSummary {
   activeTokens: number;
+  /** Aplicaciones conectadas con inicio de sesión. Ausente en un API anterior. */
+  activeConnections?: number;
   usersWithTokens: number;
   expiringSoon: number;
   calls24h: number;

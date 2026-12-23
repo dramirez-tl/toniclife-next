@@ -23,6 +23,8 @@ export const mcpKeys = {
   adminSummary: () => [...mcpKeys.admin(), 'summary'] as const,
   adminTokens: (params: McpAdminTokensParams) => [...mcpKeys.admin(), 'tokens', params] as const,
   adminCalls: (params: McpAdminCallsParams) => [...mcpKeys.admin(), 'calls', params] as const,
+  adminOAuthClients: () => [...mcpKeys.admin(), 'oauth-clients'] as const,
+  oauthRequest: (request: string) => [...mcpKeys.all, 'oauth-request', request] as const,
 };
 
 export const useMcpStatus = () =>
@@ -100,7 +102,47 @@ export const useRevokeMcpToken = () => {
   });
 };
 
+// ── Inicio de sesión: la pantalla «Autorizar» ──
+
+/**
+ * Qué aplicación pide conectarse. No se guarda ni se repite sola: la solicitud vence en
+ * minutos y la respuesta depende de quién tiene la sesión abierta.
+ */
+export const useMcpOAuthRequest = (request: string) =>
+  useQuery({
+    queryKey: mcpKeys.oauthRequest(request),
+    queryFn: () => mcpService.describeOAuth(request),
+    enabled: request.length > 0,
+    retry: false,
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+
+export const useApproveMcpOAuth = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (request: string) => mcpService.approveOAuth(request),
+    // La aplicación quedará en «Mis tokens» en cuanto termine de conectarse.
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: mcpKeys.tokens() }),
+  });
+};
+
+export const useDenyMcpOAuth = () =>
+  useMutation({ mutationFn: (request: string) => mcpService.denyOAuth(request) });
+
 // ── Sistemas (permiso mcp:manage) ──
+
+export const useMcpAdminOAuthClients = (enabled = true) =>
+  useQuery({
+    queryKey: mcpKeys.adminOAuthClients(),
+    queryFn: () => mcpService.adminOAuthClients(),
+    enabled,
+    retry: false,
+    staleTime: STALE_MS,
+    gcTime: GC_MS,
+  });
 
 export const useMcpAdminSummary = (enabled = true) =>
   useQuery({
