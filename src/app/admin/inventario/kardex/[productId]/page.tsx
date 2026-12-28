@@ -34,6 +34,15 @@ import {
 } from '@/types/inventory';
 import { useQueryFilters } from '@/hooks/useQueryFilters';
 import { DEFAULT_TIMEZONE, getTimezoneShortLabel, resolveTimeZone } from '@/lib/timezone-utils';
+import { PromoDeliveriesPanel } from '@/components/inventory/PromoDeliveriesPanel';
+import { exportToCsv } from '@/lib/csv-export';
+import {
+  PROMOTIONAL_PRODUCT_TYPE,
+  PROMO_DELIVERIES_CSV_HEADERS,
+  promoDeliveriesCsvRows,
+  promoMovementHint,
+  promoMovementLabel,
+} from '@/lib/inventory/kardex-promo';
 
 // ── Taxonomía REAL de BD (auditoría 04-sep-2026, M2/M13/M27) ─────────────────
 // movement_type (CHECK): entry | exit | transfer_out | transfer_in |
@@ -158,10 +167,22 @@ function getMovementTypeText(type: string, category?: string): string {
   return TYPE_LABELS[type] || inventoryService.getMovementTypeLabel(type as MovementType);
 }
 
+/**
+ * Etiqueta del renglón: si la pieza salió por una promoción lleva la clave de
+ * la promo («Promoción PROMO154») en vez de «Venta POS» (Operaciones, 28-dic-2026).
+ */
+function getEntryTypeText(m: KardexEntryDto): string {
+  const base = getMovementTypeText(m.movementType, m.movementCategory);
+  return promoMovementLabel(base, m.movementCategory, m.componentOf) ?? base;
+}
+
+const PROMO_BADGE_COLOR = 'bg-fuchsia-100 text-fuchsia-700';
+
 const REFERENCE_TYPE_LABELS: Record<string, string> = {
   count: 'Conteo',
   transfer: 'Traspaso',
   sale: 'Venta',
+  pos_sale: 'Venta',
   order: 'Pedido',
   purchase: 'Compra',
   return: 'Devolución',
@@ -208,6 +229,8 @@ function KardexContent() {
   const fromDate = get('fromDate');
   const toDate = get('toDate');
   const page = getNumber('page') || 1;
+  // Página de la tabla de entregas (solo claves de promoción).
+  const deliveriesPage = getNumber('deliveriesPage') || 1;
 
   // Fetch branches for filter
   const { data: branches } = useActiveBranches();
@@ -229,7 +252,69 @@ function KardexContent() {
 
   const [isExporting, setIsExporting] = useState(false);
 
+  // Clave de promoción: no lleva existencia propia; se muestran sus entregas.
+  const isPromo = kardexData?.product?.productType === PROMOTIONAL_PRODUCT_TYPE;
+
+  /** Exporta TODAS las entregas de la promo (con los filtros), paginando. */
+  const handleExportDeliveries = async () => {
+    setIsExporting(true);
+    try {
+      const baseQuery = {
+        branchId: branchFilter || undefined,
+        fromDate: fromDate || undefined,
+        toDate: toDate || undefined,
+      };
+      const PAGE_SIZE = 500;
+      const first = await inventoryService.getPromoDeliveries(productId, {
+        ...baseQuery,
+        page: 1,
+        limit: PAGE_SIZE,
+      });
+      const all = [...(first?.deliveries ?? [])];
+      const expectedTotal = first?.total ?? all.length;
+      let pageNum = 2;
+      while (all.length < expectedTotal && pageNum <= Math.ceil(expectedTotal / PAGE_SIZE)) {
+        const next = await inventoryService.getPromoDeliveries(productId, {
+          ...baseQuery,
+          page: pageNum,
+          limit: PAGE_SIZE,
+        });
+        if (!next?.deliveries?.length) break;
+        all.push(...next.deliveries);
+        pageNum += 1;
+      }
+      if (all.length === 0) {
+        toast.warning('No hay entregas para exportar');
+        return;
+      }
+      if (all.length < expectedTotal) {
+        toast.warning(`Exportación parcial: ${all.length} de ${expectedTotal} entregas`, {
+          description: 'Acota el rango de fechas y vuelve a exportar.',
+        });
+      }
+      const code = first.product?.code || kardexData?.product?.code || 'promo';
+      const safeCode = code.replace(/[^a-zA-Z0-9]/g, '-');
+      const dateStr = new Date().toISOString().slice(0, 10);
+      exportToCsv(
+        `entregas-${safeCode}-${dateStr}`,
+        PROMO_DELIVERIES_CSV_HEADERS,
+        promoDeliveriesCsvRows(all, (d) =>
+          inventoryService.formatDateTime(
+            d.deliveredAt,
+            branches?.find((b) => b.id === d.branchId)?.timezone || DEFAULT_TIMEZONE,
+          ),
+        ),
+      );
+      toast.success(`Entregas exportadas — ${all.length}`);
+    } catch {
+      toast.error('Error al exportar las entregas');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   const handleExport = async () => {
+    if (isPromo) return handleExportDeliveries();
     setIsExporting(true);
     try {
       // Exportar TODO paginando (dictamen 3.3.2: antes una sola llamada con
@@ -350,7 +435,7 @@ function KardexContent() {
         rows.push([
           esc(m.movementNumber),
           esc(inventoryService.formatDateTime(m.createdAt, branches?.find(b => b.name === m.branchName)?.timezone || DEFAULT_TIMEZONE)),
-          esc(getMovementTypeText(m.movementType, m.movementCategory)),
+          esc(getEntryTypeText(m)),
           esc(getDirectionLabel(m)),
           esc(formatSigned(getSignedQuantity(m))),
           esc(m.quantityBefore),
@@ -416,15 +501,22 @@ function KardexContent() {
       </span>
     );
 
-  const getMovementTypeBadge = (type: string, category?: string) => {
-    const label = getMovementTypeText(type, category);
+  const getMovementTypeBadge = (m: KardexEntryDto) => {
+    const type = m.movementType as string;
+    const category = m.movementCategory as string | undefined;
+    const base = getMovementTypeText(type, category);
+    const promoLabel = promoMovementLabel(base, category, m.componentOf);
     const color =
+      (promoLabel && PROMO_BADGE_COLOR) ||
       (categoryApplies(type, category) && CATEGORY_COLORS[category!]) ||
       TYPE_COLORS[type] ||
       'bg-gray-100 text-gray-700';
     return (
-      <span className={`inline-flex items-center px-2 py-1 ${color} rounded-full text-xs font-medium`}>
-        {label}
+      <span
+        title={promoLabel ? promoMovementHint(m.componentOf) : undefined}
+        className={`inline-flex items-center px-2 py-1 ${color} rounded-full text-xs font-medium whitespace-nowrap`}
+      >
+        {promoLabel ?? base}
       </span>
     );
   };
@@ -471,7 +563,7 @@ function KardexContent() {
     {
       key: 'movementType',
       header: 'Tipo',
-      render: (m) => getMovementTypeBadge(m.movementType, m.movementCategory),
+      render: (m) => getMovementTypeBadge(m),
     },
     {
       key: 'movementCategory',
@@ -637,7 +729,9 @@ function KardexContent() {
             </div>
             <Button
               variant="outline"
-              className="border-white/30 text-white hover:bg-white/10"
+              // bg-transparent: sin él queda el fondo blanco de la variante y el
+              // texto blanco no se lee.
+              className="border-white/30 bg-transparent text-white hover:bg-white/10 hover:text-white"
               onClick={handleExport}
               disabled={isExporting}
               size="sm"
@@ -645,7 +739,7 @@ function KardexContent() {
               {isExporting
                 ? <span className="inline-block w-4 h-4 border-2 border-white/60 border-t-white rounded-full animate-spin" />
                 : <ArrowDownTrayIcon className="h-4 w-4" />}
-              {isExporting ? 'Exportando...' : 'Exportar CSV'}
+              {isExporting ? 'Exportando...' : isPromo ? 'Exportar entregas' : 'Exportar CSV'}
             </Button>
           </div>
         </div>
@@ -729,32 +823,35 @@ function KardexContent() {
                     label: branch.name,
                   }))}
                   value={branchFilter}
-                  onChange={(val) => setParams({ branch: val, page: '1' })}
+                  onChange={(val) => setParams({ branch: val, page: '1', deliveriesPage: '1' })}
                   allLabel="Todas las sucursales"
                 />
               </div>
 
-              <SearchableSelect
-                options={TYPE_FILTER_OPTIONS}
-                value={typeFilter.value}
-                onChange={(val) => setParams({ movementType: val, page: '1' })}
-                allLabel="Todos los Tipos"
-                className="w-[240px]"
-              />
+              {/* El tipo de movimiento no aplica a las entregas de una promo. */}
+              {!isPromo && (
+                <SearchableSelect
+                  options={TYPE_FILTER_OPTIONS}
+                  value={typeFilter.value}
+                  onChange={(val) => setParams({ movementType: val, page: '1' })}
+                  allLabel="Todos los Tipos"
+                  className="w-[240px]"
+                />
+              )}
 
               <div className="flex items-center gap-2">
                 <CalendarIcon className="h-4 w-4 text-gray-400" />
                 <input
                   type="date"
                   value={fromDate}
-                  onChange={(e) => setParams({ fromDate: e.target.value, page: '1' })}
+                  onChange={(e) => setParams({ fromDate: e.target.value, page: '1', deliveriesPage: '1' })}
                   className="px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#3E667D] focus:border-transparent"
                 />
                 <span className="text-gray-400 text-sm">a</span>
                 <input
                   type="date"
                   value={toDate}
-                  onChange={(e) => setParams({ toDate: e.target.value, page: '1' })}
+                  onChange={(e) => setParams({ toDate: e.target.value, page: '1', deliveriesPage: '1' })}
                   className="px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#3E667D] focus:border-transparent"
                 />
               </div>
@@ -771,8 +868,22 @@ function KardexContent() {
           </CardContent>
         </Card>
 
-        {/* Kardex Table */}
-        {isError ? (
+        {/* Clave de promoción: sus entregas y el producto que se descontó */}
+        {isPromo && (
+          <PromoDeliveriesPanel
+            productId={productId}
+            productCode={productCode}
+            branchId={branchFilter || undefined}
+            fromDate={fromDate || undefined}
+            toDate={toDate || undefined}
+            page={deliveriesPage}
+            onPageChange={(p) => setParams({ deliveriesPage: String(p) })}
+            timezoneOf={(id) => branches?.find((b) => b.id === id)?.timezone}
+          />
+        )}
+
+        {/* Kardex Table (una promo no lleva existencia: solo se muestra si tuviera movimientos propios) */}
+        {isPromo && (kardexData?.total ?? 0) === 0 ? null : isError ? (
           <Card>
             <CardContent className="p-6 text-center">
               <div className="inline-flex items-center justify-center w-16 h-16 bg-red-50 rounded-full mb-4">

@@ -8,6 +8,7 @@ import type {
   BranchStockQueryDto,
   MovementScope,
   KardexQueryDto,
+  PromoDeliveriesQueryDto,
   TransferQueryDto,
   CreateTransferDto,
   ApproveTransferDto,
@@ -51,6 +52,10 @@ export const inventoryKeys = {
   kardex: () => [...inventoryKeys.all, 'kardex'] as const,
   productKardex: (productId: string, query?: KardexQueryDto) =>
     [...inventoryKeys.kardex(), productId, query] as const,
+  // Entregas de una clave de promoción. Cuelgan de kardex() para refrescarse
+  // junto con él.
+  promoDeliveries: (productId: string, query?: PromoDeliveriesQueryDto) =>
+    [...inventoryKeys.kardex(), 'promo-deliveries', productId, query] as const,
   // Transfers
   transfers: () => [...inventoryKeys.all, 'transfers'] as const,
   transfersList: (query?: TransferQueryDto) =>
@@ -205,6 +210,20 @@ export function useKardex(productId: string | null, query: KardexQueryDto = {}) 
     queryFn: () => inventoryService.getKardex(productId!, query),
     enabled: !!productId,
     staleTime: 30 * 1000,
+  });
+}
+
+/** Entregas de una clave de promoción (solo consulta). */
+export function usePromoDeliveries(
+  productId: string | null,
+  query: PromoDeliveriesQueryDto = {},
+) {
+  return useQuery({
+    queryKey: inventoryKeys.promoDeliveries(productId || '', query),
+    queryFn: () => inventoryService.getPromoDeliveries(productId!, query),
+    enabled: !!productId,
+    staleTime: 30 * 1000,
+    gcTime: 5 * 60 * 1000,
   });
 }
 

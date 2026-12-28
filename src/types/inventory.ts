@@ -293,6 +293,19 @@ export interface LotsResponseDto {
 // KARDEX TYPES
 // ================================
 
+/**
+ * Kit o promoción por la que salió una pieza en una venta de caja. La caja
+ * descuenta el producto que se regala (no la clave PROMO), así que el API lo
+ * deduce al consultar. Ausente = venta directa.
+ */
+export interface KardexComponentOf {
+  products: { id: string; code: string; name: string; productType: string }[];
+  /** El mismo renglón también incluye piezas vendidas directamente. */
+  withDirectSale: boolean;
+  /** false = deducido por descarte (la receta cambió después de la venta). */
+  exact: boolean;
+}
+
 export interface KardexEntryDto {
   id: string;
   movementId: string;
@@ -312,9 +325,11 @@ export interface KardexEntryDto {
   locationId?: string;
   /** 'count' | 'transfer' | 'sale' | ... (reference_type en BD) */
   referenceType?: string;
-  /** ID del documento referido (count id, etc.). Hoy el kardex NO lo devuelve; se usa si llega. */
+  /** ID del documento referido (conteo, venta de caja, etc.). */
   referenceId?: string;
   referenceNumber?: string;
+  /** Solo en ventas de caja: el kit o la promo por la que salió la pieza. */
+  componentOf?: KardexComponentOf;
   unitCost?: string;
   totalCost?: string;
   quantityBefore: number;
@@ -330,12 +345,85 @@ export interface KardexResponseDto {
     id: string;
     code: string;
     name: string;
+    /** 'promotional' = clave de promo: no lleva existencia propia. */
+    productType?: string | null;
   };
   movements: KardexEntryDto[];
   total: number;
   page: number;
   limit: number;
   totalPages: number;
+}
+
+// ---- Entregas de una clave de promoción (solo consulta) ----
+
+/**
+ * applied: se descontó · returned: se devolvió (venta cancelada) ·
+ * pending_pause: espera a que termine la pausa de inventario · none: la promo
+ * no descontó nada en esa venta · unresolved: no se pudo relacionar.
+ */
+export type PromoDeliveryDeductionStatus =
+  | 'applied'
+  | 'returned'
+  | 'pending_pause'
+  | 'none'
+  | 'unresolved';
+
+export interface PromoDeliveryDeductionDto {
+  detailId: string;
+  movementId: string;
+  movementNumber: string;
+  direction: 'exit' | 'return';
+  productId: string;
+  productCode: string;
+  productName: string;
+  quantity: number;
+  quantityBefore: number;
+  quantityAfter: number;
+  /** El renglón también cubre otra cosa de la misma venta. */
+  shared: boolean;
+  /** false = deducido por descarte. */
+  exact: boolean;
+  createdAt: string;
+}
+
+export interface PromoDeliveryDto {
+  saleId: string;
+  saleNumber: string;
+  status: string;
+  deliveredAt: string;
+  cancelledAt?: string;
+  branchId: string;
+  branchCode?: string;
+  branchName?: string;
+  /** Piezas de la promo entregadas en la venta. */
+  quantity: number;
+  processedBy?: { id: string; name: string };
+  deductionStatus: PromoDeliveryDeductionStatus;
+  deductions: PromoDeliveryDeductionDto[];
+}
+
+export interface PromoDeliveriesResponseDto {
+  product: { id: string; code: string; name: string; productType: string };
+  deliveries: PromoDeliveryDto[];
+  /** Total de entregas (ventas). */
+  total: number;
+  /** Piezas entregadas en ventas vigentes. */
+  totalQuantity: number;
+  cancelledCount: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+export interface PromoDeliveriesQueryDto {
+  branchId?: string;
+  /** Día local de la sucursal, YYYY-MM-DD. */
+  fromDate?: string;
+  toDate?: string;
+  page?: number;
+  /** Máximo 500. */
+  limit?: number;
 }
 
 export interface KardexQueryDto {

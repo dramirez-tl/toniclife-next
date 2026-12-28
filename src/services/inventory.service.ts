@@ -24,6 +24,8 @@ import type {
   MovementScope,
   KardexResponseDto,
   KardexQueryDto,
+  PromoDeliveriesQueryDto,
+  PromoDeliveriesResponseDto,
   TransferDto,
   TransferListResponseDto,
   TransferQueryDto,
@@ -227,6 +229,28 @@ class InventoryService {
 
     const response = await api.get<KardexResponseDto>(
       `/inventory/kardex/${productId}?${params.toString()}`
+    );
+    return response.data;
+  }
+
+  /**
+   * Entregas de una clave de promoción y qué producto se descontó en cada una.
+   * Solo consulta: no genera movimientos.
+   */
+  async getPromoDeliveries(
+    productId: string,
+    query: PromoDeliveriesQueryDto = {},
+  ): Promise<PromoDeliveriesResponseDto> {
+    const params = new URLSearchParams();
+
+    if (query.branchId) params.append('branchId', query.branchId);
+    if (query.fromDate) params.append('fromDate', query.fromDate);
+    if (query.toDate) params.append('toDate', query.toDate);
+    if (query.page) params.append('page', String(query.page));
+    if (query.limit) params.append('limit', String(query.limit));
+
+    const response = await api.get<PromoDeliveriesResponseDto>(
+      `/inventory/kardex/${productId}/promo-deliveries?${params.toString()}`
     );
     return response.data;
   }
