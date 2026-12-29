@@ -130,6 +130,19 @@ export function PromoDeliveriesPanel({
       render: (d) => <span className="font-mono font-semibold text-gray-900">{fmt(d.quantity)}</span>,
     },
     {
+      // Antes de «Se descontó de»: en una laptop la tabla se desliza y el estado no debe quedar oculto.
+      key: 'status',
+      header: 'Estado',
+      render: (d) => (
+        <span
+          title={DELIVERY_STATUS_HINTS[d.deductionStatus]}
+          className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium whitespace-nowrap ${DELIVERY_STATUS_COLORS[d.deductionStatus] ?? 'bg-gray-100 text-gray-700'}`}
+        >
+          {DELIVERY_STATUS_LABELS[d.deductionStatus] ?? d.deductionStatus}
+        </span>
+      ),
+    },
+    {
       key: 'deductions',
       header: 'Se descontó de',
       // Ancho mínimo: en pantallas chicas la tabla se desliza en vez de apretar esta columna.
@@ -170,18 +183,6 @@ export function PromoDeliveriesPanel({
           </div>
         );
       },
-    },
-    {
-      key: 'status',
-      header: 'Estado',
-      render: (d) => (
-        <span
-          title={DELIVERY_STATUS_HINTS[d.deductionStatus]}
-          className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium whitespace-nowrap ${DELIVERY_STATUS_COLORS[d.deductionStatus] ?? 'bg-gray-100 text-gray-700'}`}
-        >
-          {DELIVERY_STATUS_LABELS[d.deductionStatus] ?? d.deductionStatus}
-        </span>
-      ),
     },
     {
       key: 'processedBy',
