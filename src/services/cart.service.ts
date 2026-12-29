@@ -247,10 +247,14 @@ class CartService {
    * tiene carrito, dice en cuáles hay existencias para todo el pedido (`availability`).
    */
   async getPickupBranches(countryId?: string): Promise<PickupBranch[]> {
-    const response = await api.get<PickupBranch[]>(
-      '/checkout/pickup-branches',
-      countryId ? { params: { countryId } } : undefined,
-    );
+    // Compra sin cuenta: el API calcula las existencias con el carrito de la sesión de
+    // invitado (`x-session-id`); con una cuenta en sesión lo ignora. Solo se manda si este
+    // navegador YA tiene esa sesión: consultar sucursales no crea un carrito.
+    const sessionId = this.peekGuestSessionId();
+    const response = await api.get<PickupBranch[]>('/checkout/pickup-branches', {
+      ...(countryId ? { params: { countryId } } : {}),
+      ...(sessionId ? { headers: { 'x-session-id': sessionId } } : {}),
+    });
     return response.data;
   }
 

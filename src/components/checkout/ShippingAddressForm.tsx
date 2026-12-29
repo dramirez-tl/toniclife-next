@@ -73,6 +73,8 @@ interface ShippingAddressFormProps {
   error?: AddressDraftError | null;
   saveAddress: boolean;
   onSaveAddressChange: (save: boolean) => void;
+  /** `false` en la compra sin cuenta: no hay cuenta donde guardar la dirección. */
+  canSaveAddress?: boolean;
   /** Encabezado (solo cuando el formulario convive con las direcciones guardadas). */
   title?: string;
   hint?: string;
@@ -88,6 +90,7 @@ export function ShippingAddressForm({
   error,
   saveAddress,
   onSaveAddressChange,
+  canSaveAddress = true,
   title,
   hint,
 }: ShippingAddressFormProps) {
@@ -161,14 +164,16 @@ export function ShippingAddressForm({
         })}
       </div>
 
-      <label className="flex cursor-pointer items-start gap-3">
-        <Checkbox
-          checked={saveAddress}
-          onCheckedChange={(checked) => onSaveAddressChange(checked === true)}
-          className="mt-0.5"
-        />
-        <span className="text-sm text-gray-700">{t('save')}</span>
-      </label>
+      {canSaveAddress && (
+        <label className="flex cursor-pointer items-start gap-3">
+          <Checkbox
+            checked={saveAddress}
+            onCheckedChange={(checked) => onSaveAddressChange(checked === true)}
+            className="mt-0.5"
+          />
+          <span className="text-sm text-gray-700">{t('save')}</span>
+        </label>
+      )}
     </div>
   );
 }

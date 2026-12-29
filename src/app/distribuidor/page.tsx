@@ -36,6 +36,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { RankMedal } from '@/components/distributor/RankMedal';
 import { SeasonHomeCards } from '@/components/distributor/SeasonHomeCard';
 import { HealthEvalShareCard } from '@/components/distributor/HealthEvalShareCard';
+import { MyRetailSalesCard } from '@/components/distributor/MyRetailSalesCard';
 import { RANK_LABELS } from '@/constants/ranks';
 import type { RankType } from '@/types/network';
 import { useDistributorPaymentData } from '@/hooks/useDistributorPayment';
@@ -1207,6 +1208,11 @@ export default function DistribuidorDashboard() {
             {!membersOnly && (
               <HealthEvalShareCard sponsorNumber={profile?.code || referralCode} accountCountry={user?.countryCode} />
             )}
+
+            {/* ══════════════ Mis ventas por liga ══════════════
+                Lo que compró el público que este distribuidor atiende. Solo sale con la
+                venta al público encendida en el API (`GET /retail/my-sales`). */}
+            {!membersOnly && <MyRetailSalesCard />}
 
             {/* ══════════════ Comparte y gana ══════════════
                 Con la tienda solo para distribuidores el link de compra a precio

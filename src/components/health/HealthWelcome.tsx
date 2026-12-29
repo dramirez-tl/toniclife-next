@@ -7,20 +7,38 @@
 import { useId, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { ArrowPathIcon, ClockIcon, ListBulletIcon, SparklesIcon, UserCircleIcon } from '@heroicons/react/24/outline';
+import {
+  ArrowPathIcon,
+  ClipboardDocumentListIcon,
+  ClockIcon,
+  ListBulletIcon,
+  SparklesIcon,
+  UserCircleIcon,
+} from '@heroicons/react/24/outline';
 import { Button } from '@/components/ui';
 import { Checkbox } from '@/components/ui/checkbox';
+import type { StoredEvaluation } from '@/lib/health/purchase';
 import type { QuizSponsor } from '@/types/quiz';
 
 interface HealthWelcomeProps {
   sponsor: QuizSponsor | null;
   onStart: () => void;
   onResume?: () => void;
-  hasStoredSession: boolean;
+  /** Abre los resultados de la evaluación terminada que quedó guardada en este navegador. */
+  onViewResults?: () => void;
+  /** En qué quedó la evaluación guardada en este navegador (decide qué enlace se ofrece). */
+  storedEvaluation: StoredEvaluation;
   isLoading: boolean;
 }
 
-export function HealthWelcome({ sponsor, onStart, onResume, hasStoredSession, isLoading }: HealthWelcomeProps) {
+export function HealthWelcome({
+  sponsor,
+  onStart,
+  onResume,
+  onViewResults,
+  storedEvaluation,
+  isLoading,
+}: HealthWelcomeProps) {
   const t = useTranslations('health.welcome');
   const consentId = useId();
   const [accepted, setAccepted] = useState(false);
@@ -105,7 +123,7 @@ export function HealthWelcome({ sponsor, onStart, onResume, hasStoredSession, is
           {showHint && !accepted ? t('consentRequired') : ''}
         </p>
 
-        {hasStoredSession && onResume && (
+        {storedEvaluation === 'in_progress' && onResume && (
           <button
             type="button"
             onClick={onResume}
@@ -114,6 +132,19 @@ export function HealthWelcome({ sponsor, onStart, onResume, hasStoredSession, is
           >
             <ArrowPathIcon className="h-4 w-4" aria-hidden="true" />
             {t('resume')}
+          </button>
+        )}
+
+        {/* Una evaluación terminada no se continúa: se vuelven a abrir sus resultados. */}
+        {storedEvaluation === 'completed' && onViewResults && (
+          <button
+            type="button"
+            onClick={onViewResults}
+            disabled={isLoading}
+            className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline disabled:opacity-50"
+          >
+            <ClipboardDocumentListIcon className="h-4 w-4" aria-hidden="true" />
+            {t('viewResults')}
           </button>
         )}
       </div>

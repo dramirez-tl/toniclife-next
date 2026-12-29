@@ -9,6 +9,9 @@
 // El interruptor vive en el API (`GET /quiz/config`). Apagado, esta página manda al quiz de
 // siempre (`/quiz`) y no pide nada más. Encendido, el número de la liga se valida en el API
 // (distribuidor activo), se recuerda 30 días y viaja en la evaluación.
+//
+// Los resultados sobreviven a salir de la página: quien fue a pagar (o cerró la pestaña) y
+// vuelve encuentra sus 3 opciones, no la bienvenida (`shouldRestoreResults`).
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
@@ -23,6 +26,7 @@ import {
   useHealthResults,
   useQuizAnalysis,
   useQuizConfig,
+  useQuizStatus,
   useResumeQuiz,
   useSetGuestInfo,
   useSponsorLookup,
@@ -31,6 +35,7 @@ import {
   useSubmitMultipleAnswer,
 } from '@/hooks/useQuiz';
 import { HEALTH_CONSENT_VERSION } from '@/lib/health/consent';
+import { shouldRestoreResults, storedEvaluationState } from '@/lib/health/purchase';
 import { isAnalyzing } from '@/lib/health/results';
 import { forgetSponsor, normalizeSponsorNumber, recallSponsor, rememberSponsor } from '@/lib/health/sponsor';
 import { quizService } from '@/services/quiz.service';
@@ -105,6 +110,25 @@ export function HealthEvaluation({ sponsorParam }: { sponsorParam?: string }) {
   const [questionHistory, setQuestionHistory] = useState<QuizQuestionType[]>([]);
   // La sesión guardada se lee una vez al montar (en el servidor no hay almacenamiento).
   const [hasStoredSession, setHasStoredSession] = useState<boolean>(() => !!quizService.getStoredSession());
+
+  // ── Resultados que sobreviven a salir de la página ───────────────────────
+  // Si la evaluación guardada en este navegador ya terminó, se abren sus resultados en vez
+  // de la bienvenida. Deja de aplicar en cuanto la persona pide hacerla otra vez.
+  const [storedToken] = useState<string | null>(() => quizService.getStoredSession());
+  const [restoreOff, setRestoreOff] = useState(false);
+  const [viewStored, setViewStored] = useState(false);
+  const restoreToken = healthEnabled && !restoreOff ? storedToken : null;
+  const storedStatus = useQuizStatus(restoreToken);
+  const storedEvaluation = storedEvaluationState(hasStoredSession, storedStatus.data);
+  // Mientras el API dice en qué quedó esa evaluación no se pinta la bienvenida (parpadearía).
+  const restoreDeciding = !!restoreToken && stage === 'welcome' && storedStatus.isPending;
+  const restored =
+    !!restoreToken &&
+    stage === 'welcome' &&
+    storedStatus.isSuccess &&
+    (shouldRestoreResults(storedStatus.data, urlNumber) || (viewStored && storedEvaluation === 'completed'));
+  /** La sesión cuyos resultados se muestran: la recuperada o la que se acaba de contestar. */
+  const activeToken = restored ? restoreToken : sessionToken;
 
   const startQuiz = useStartQuiz();
   const resumeQuiz = useResumeQuiz();
@@ -241,9 +265,9 @@ export function HealthEvaluation({ sponsorParam }: { sponsorParam?: string }) {
 
   const handleSaveEmail = useCallback(
     async (email: string, name?: string): Promise<boolean> => {
-      if (!sessionToken) return false;
+      if (!activeToken) return false;
       try {
-        await setGuestInfo.mutateAsync({ sessionToken, email, name });
+        await setGuestInfo.mutateAsync({ sessionToken: activeToken, email, name });
         toast.success(t('infoSaved'));
         return true;
       } catch {
@@ -251,12 +275,14 @@ export function HealthEvaluation({ sponsorParam }: { sponsorParam?: string }) {
         return false;
       }
     },
-    [sessionToken, setGuestInfo, t],
+    [activeToken, setGuestInfo, t],
   );
 
   const handleRestart = useCallback(() => {
     quizService.clearSession();
     setHasStoredSession(false);
+    setRestoreOff(true);
+    setViewStored(false);
     setSessionToken(null);
     setSessionSponsor(null);
     setCurrentQuestion(null);
@@ -270,10 +296,10 @@ export function HealthEvaluation({ sponsorParam }: { sponsorParam?: string }) {
   // Terminadas las preguntas, el análisis corre aparte en el API: se pregunta el estado hasta
   // que termina y entonces se piden los resultados. Si el estado falla, se piden de una vez
   // (el API los resuelve por su cuenta).
-  const done = stage === 'done';
-  const analysis = useQuizAnalysis(sessionToken, done);
+  const done = stage === 'done' || restored;
+  const analysis = useQuizAnalysis(activeToken, done);
   const analysisSettled = analysis.isError || (analysis.isSuccess && !isAnalyzing(analysis.data));
-  const results = useHealthResults(sessionToken, done && analysisSettled);
+  const results = useHealthResults(activeToken, done && analysisSettled);
   const resultsReady = results.isSuccess && !isAnalyzing(results.data);
 
   const answering = submitAnswer.isPending || submitMultipleAnswer.isPending;
@@ -285,8 +311,8 @@ export function HealthEvaluation({ sponsorParam }: { sponsorParam?: string }) {
       <Header />
       <main className="min-h-[100dvh] bg-gradient-to-b from-gray-50 to-white pb-20 pt-40 sm:pt-44">
         <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:max-w-6xl lg:px-8">
-          {!healthEnabled ? (
-            // Interruptor cargando, o apagado y en camino a /quiz.
+          {!healthEnabled || restoreDeciding ? (
+            // Interruptor cargando (o apagado y en camino a /quiz), o viendo si hay resultados que reabrir.
             <div className="mx-auto max-w-2xl space-y-4" aria-busy="true" aria-label={t('loading')}>
               <Skeleton className="h-4 w-40" />
               <Skeleton className="h-12 w-full max-w-lg" />
@@ -296,12 +322,13 @@ export function HealthEvaluation({ sponsorParam }: { sponsorParam?: string }) {
             </div>
           ) : (
             <>
-              {(stage === 'welcome' || stage === 'starting') && (
+              {!restored && (stage === 'welcome' || stage === 'starting') && (
                 <HealthWelcome
                   sponsor={sponsor}
                   onStart={handleStart}
                   onResume={handleResume}
-                  hasStoredSession={hasStoredSession}
+                  onViewResults={() => setViewStored(true)}
+                  storedEvaluation={storedEvaluation}
                   isLoading={stage === 'starting'}
                 />
               )}
