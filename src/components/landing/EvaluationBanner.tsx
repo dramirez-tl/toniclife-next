@@ -4,14 +4,17 @@ import { Link } from '@/i18n/routing';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui';
 import { ArrowRightIcon } from '@heroicons/react/24/outline';
+import { useQuizConfig } from '@/hooks/useQuiz';
 
 /**
  * Banda CTA a sangre completa "¿No sabes por dónde empezar?" (propuesta 2026).
  * Foto de naturaleza/persona y CTA al quiz. SIN degradado (se quitó a petición);
  * el texto usa una sombra sutil para legibilidad sobre la foto.
+ * Con la Evaluación de salud encendida en el API el botón lleva a /salud; apagada, a /quiz.
  */
 export function EvaluationBanner() {
   const t = useTranslations('home.evaluation');
+  const healthEnabled = useQuizConfig().data?.healthEnabled === true;
   return (
     <section className="relative w-full overflow-hidden">
       {/* Imagen de fondo (fallback: teal oscuro) */}
@@ -29,7 +32,7 @@ export function EvaluationBanner() {
             {t('subtitle')}
           </p>
           <div className="mt-8">
-            <Link href="/quiz">
+            <Link href={healthEnabled ? '/salud' : '/quiz'}>
               <Button size="lg">
                 {t('cta')}
                 <ArrowRightIcon className="h-5 w-5" />
