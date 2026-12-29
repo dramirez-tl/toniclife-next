@@ -950,7 +950,7 @@ function PrintForm({ print, onClose }: { print: VacationPrintData; onClose: () =
             onCheckedChange={(checked) => setTwoCopies(checked === true)}
           />
           <Label htmlFor="print-copies" className="text-sm font-normal">
-            Dos copias en la misma hoja (una para el expediente)
+            Dos copias, cada una en su hoja (una para el expediente)
           </Label>
         </div>
       </div>

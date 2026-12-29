@@ -201,7 +201,7 @@ export interface VacationFormData {
   employer: string;
   folio: string | null;
   observations?: string | null;
-  /** 2 = una segunda copia en la mitad de abajo de la hoja. */
+  /** 2 = una segunda hoja con otra copia. */
   copies?: 1 | 2;
 }
 
