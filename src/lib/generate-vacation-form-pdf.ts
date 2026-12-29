@@ -5,9 +5,12 @@
 // textos y mismas fechas («14-ene-19», «14/12/2026», «05 DIAS»). Las firmas se
 // siguen poniendo a mano sobre la hoja impresa.
 //
-// Hoja carta vertical; el formato ocupa la mitad de arriba (la mitad de abajo
-// puede llevar una segunda copia para el expediente). Misma receta que el
-// gafete: import dinámico de jspdf y medidas en milímetros.
+// Hoja carta HORIZONTAL y el formato la ocupa completa (pedido de Sistemas,
+// 29-dic-2026: en media hoja vertical quedaba apretado y con la letra chica).
+// `drawForm` conserva las medidas del original de media carta y `fitToSheet`
+// las lleva a la hoja: más ancho, renglones más altos y letra más grande. Con
+// dos copias sale una hoja por copia. Misma receta que el gafete: import
+// dinámico de jspdf y medidas en milímetros.
 
 import { saveBlob } from '@/lib/download';
 import {
@@ -23,13 +26,31 @@ import {
 // Medidas (mm)
 // ================================
 
-const PAGE_W = 215.9;
-const PAGE_H = 279.4;
-const HALF_H = PAGE_H / 2;
+/** Hoja carta horizontal. */
+const PAGE_W = 279.4;
+const PAGE_H = 215.9;
+const MARGIN_X = 10;
+const MARGIN_Y = 11;
+
+// `drawForm` dibuja con las medidas del original de papel (media carta, 215.9 mm
+// de ancho); `fitToSheet` las pasa a la hoja horizontal.
+const BASE_W = 215.9;
 const X0 = 10;
-const FORM_W = PAGE_W - X0 * 2;
-/** Donde empieza el recuadro del formato dentro de su media hoja. */
+const FORM_W = BASE_W - X0 * 2;
+/** Donde empieza el título, arriba del recuadro. */
+const BASE_TOP = 8;
+/** Donde empieza el recuadro del formato. */
 const TOP = 19;
+/**
+ * Donde termina el dibujo: el recuadro mide 113 mm (la suma de sus renglones) y
+ * abajo va el folio. Si cambia la altura de un renglón, hay que cambiar esto.
+ */
+const BASE_BOTTOM = TOP + 113 + 3;
+
+const SCALE_X = (PAGE_W - MARGIN_X * 2) / FORM_W;
+const SCALE_Y = (PAGE_H - MARGIN_Y * 2) / (BASE_BOTTOM - BASE_TOP);
+/** La letra crece un poco menos que el ancho, para que todo siga cabiendo. */
+const SCALE_FONT = 1.3;
 
 const FONT = 'helvetica';
 const GRAY: [number, number, number] = [214, 214, 214];
@@ -38,6 +59,47 @@ const THICK = 0.5;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Doc = any;
+
+// ================================
+// De las medidas del original a la hoja
+// ================================
+
+/**
+ * Lleva el dibujo, hecho con las medidas del original, a la hoja horizontal:
+ * estira lo ancho y lo alto por separado y agranda la letra y las líneas.
+ * `drawForm` dibuja sobre esto como si fuera el documento.
+ */
+function fitToSheet(doc: Doc): Doc {
+  const px = (x: number) => MARGIN_X + (x - X0) * SCALE_X;
+  const py = (y: number) => MARGIN_Y + (y - BASE_TOP) * SCALE_Y;
+  const corner = Math.min(SCALE_X, SCALE_Y);
+  return {
+    setTextColor: (r: number, g: number, b: number) => doc.setTextColor(r, g, b),
+    setDrawColor: (r: number, g: number, b: number) => doc.setDrawColor(r, g, b),
+    setFillColor: (r: number, g: number, b: number) => doc.setFillColor(r, g, b),
+    setFont: (font: string, style: string) => doc.setFont(font, style),
+    setFontSize: (size: number) => doc.setFontSize(size * SCALE_FONT),
+    setLineWidth: (width: number) => doc.setLineWidth(width * SCALE_FONT),
+    // El ancho de un texto se compara con casillas en medidas del original.
+    getTextWidth: (text: string) => doc.getTextWidth(text) / SCALE_X,
+    splitTextToSize: (text: string, maxW: number) => doc.splitTextToSize(text, maxW * SCALE_X),
+    text: (text: string, x: number, y: number, options?: { align?: string }) =>
+      doc.text(text, px(x), py(y), options),
+    line: (x1: number, y1: number, x2: number, y2: number) =>
+      doc.line(px(x1), py(y1), px(x2), py(y2)),
+    rect: (x: number, y: number, w: number, h: number, style: string) =>
+      doc.rect(px(x), py(y), w * SCALE_X, h * SCALE_Y, style),
+    roundedRect: (
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+      rx: number,
+      ry: number,
+      style: string,
+    ) => doc.roundedRect(px(x), py(y), w * SCALE_X, h * SCALE_Y, rx * corner, ry * corner, style),
+  };
+}
 
 // ================================
 // Ayudas de dibujo
@@ -124,14 +186,14 @@ function dateHeader(doc: Doc, x: number, y: number, w: number): void {
 // El formato
 // ================================
 
-function drawForm(doc: Doc, data: VacationFormData, offsetY: number): void {
+function drawForm(doc: Doc, data: VacationFormData): void {
   const right = X0 + FORM_W;
   doc.setTextColor(0, 0, 0);
   doc.setDrawColor(0, 0, 0);
 
   // ---------- Título ----------
   const titleX = X0 + FORM_W * 0.56;
-  const titleY = offsetY + 8;
+  const titleY = BASE_TOP;
   doc.setFillColor(GRAY[0], GRAY[1], GRAY[2]);
   doc.rect(titleX, titleY, right - titleX, 7.5, 'F');
   doc.setLineWidth(THICK);
@@ -145,7 +207,7 @@ function drawForm(doc: Doc, data: VacationFormData, offsetY: number): void {
     'bold',
   );
 
-  let y = offsetY + TOP;
+  let y = TOP;
   const formTop = y;
 
   // ---------- Renglón 1: nombre, número, fechas ----------
@@ -367,19 +429,14 @@ function drawForm(doc: Doc, data: VacationFormData, offsetY: number): void {
 /** Arma el PDF del formato y devuelve el Blob. */
 export async function generateVacationFormPdf(data: VacationFormData): Promise<Blob> {
   const { jsPDF: JsPDF } = await import('jspdf');
-  const doc = new JsPDF({ orientation: 'portrait', unit: 'mm', format: 'letter' });
-  doc.setFillColor(255, 255, 255);
-  doc.rect(0, 0, PAGE_W, PAGE_H, 'F');
-
-  drawForm(doc, data, 0);
-  if (data.copies === 2) {
-    // Línea de corte entre las dos copias.
-    doc.setDrawColor(150, 150, 150);
-    doc.setLineWidth(THIN);
-    doc.setLineDashPattern([1.5, 1.5], 0);
-    doc.line(4, HALF_H, PAGE_W - 4, HALF_H);
-    doc.setLineDashPattern([], 0);
-    drawForm(doc, data, HALF_H);
+  const doc = new JsPDF({ orientation: 'landscape', unit: 'mm', format: 'letter' });
+  // Una hoja por copia: el formato ya ocupa la hoja completa.
+  const copies = data.copies === 2 ? 2 : 1;
+  for (let copy = 0; copy < copies; copy += 1) {
+    if (copy > 0) doc.addPage('letter', 'landscape');
+    doc.setFillColor(255, 255, 255);
+    doc.rect(0, 0, PAGE_W, PAGE_H, 'F');
+    drawForm(fitToSheet(doc), data);
   }
   return doc.output('blob') as Blob;
 }
