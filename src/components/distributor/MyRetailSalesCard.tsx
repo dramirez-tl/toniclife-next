@@ -25,10 +25,11 @@ import type { RetailSaleStatus } from '@/types/retail';
 /** Ventas que se listan en la tarjeta. */
 const SALES_SHOWN = 5;
 
-const STATUS_VARIANT: Record<RetailSaleStatus, 'success' | 'warning' | 'outline'> = {
-  confirmed: 'success',
-  pending: 'warning',
-  cancelled: 'outline',
+// Texto oscuro sobre fondo claro en los tres estados: se lee sin depender del color.
+const STATUS_CLASS: Record<RetailSaleStatus, string> = {
+  confirmed: 'border-transparent bg-emerald-100 text-emerald-800',
+  pending: 'border-transparent bg-amber-100 text-amber-800',
+  cancelled: 'text-muted-foreground',
 };
 
 export function MyRetailSalesCard() {
@@ -105,7 +106,7 @@ export function MyRetailSalesCard() {
                       {[shortDate(sale.date), t('order', { number: sale.orderNumber })].filter(Boolean).join(' · ')}
                     </p>
                   </div>
-                  <Badge variant={STATUS_VARIANT[sale.status] ?? 'outline'} className="shrink-0">
+                  <Badge variant="outline" className={`shrink-0 ${STATUS_CLASS[sale.status] ?? ''}`}>
                     {t(`status.${sale.status}`)}
                   </Badge>
                 </div>
