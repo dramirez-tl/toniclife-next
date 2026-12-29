@@ -19,8 +19,11 @@ export interface StorefrontAccess {
 export const PUBLIC_ACCESS: StorefrontAccess = { mode: 'public', membersOnly: false };
 export const MEMBERS_ONLY_ACCESS: StorefrontAccess = { mode: 'members', membersOnly: true };
 
-/** Rutas de tienda (ya SIN el prefijo de locale) que exigen sesión en modo members. */
-export const STORE_ROUTE_RE = /^\/(productos|carrito|checkout|quiz)(\/|$)/;
+/**
+ * Rutas de tienda (ya SIN el prefijo de locale) que exigen sesión en modo members.
+ * `salud` (Evaluación de salud) va igual que `quiz`: el API le aplica el mismo candado.
+ */
+export const STORE_ROUTE_RE = /^\/(productos|carrito|checkout|quiz|salud)(\/|$)/;
 
 export const ACCESS_CACHE_SECONDS = 60;
 const FETCH_TIMEOUT_MS = 5000;

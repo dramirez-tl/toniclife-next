@@ -12,9 +12,10 @@ const LOCALE_COOKIE = 'NEXT_LOCALE';
 
 // ¿La ruta ya viene con prefijo de locale? (/es-mx, /en-us/productos, …)
 const LOCALE_PREFIX_RE = new RegExp(`^/(${LOCALES.join('|')})(/|$)`);
-// Bases públicas que SÍ se localizan (home, productos, quiz, carrito, checkout).
+// Bases públicas que SÍ se localizan (home, productos, quiz, salud, carrito, checkout).
 // El resto (faq, admin, distribuidor, etc.) NO pasa por i18n.
-const LOCALIZABLE_BASE_RE = /^\/(productos|quiz|carrito|checkout)(\/|$)/;
+// `salud` = Evaluación de salud (/salud y /salud/{número}, la liga del distribuidor).
+const LOCALIZABLE_BASE_RE = /^\/(productos|quiz|salud|carrito|checkout)(\/|$)/;
 // Rutas que los subdominios de formularios (formulario.* / induccion.*) sirven
 // tal cual en vez de reescribirlas al formulario: las páginas legales que
 // enlaza el bloque de consentimiento y los archivos de rastreo.

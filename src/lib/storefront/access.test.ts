@@ -18,11 +18,19 @@ describe('parseStorefrontAccess (fail-closed)', () => {
 });
 
 describe('STORE_ROUTE_RE (rutas bajo el locale que exigen sesión)', () => {
-  it('cubre catálogo, detalle, carrito, checkout y quiz; no el home ni lo demás', () => {
-    for (const path of ['/productos', '/productos/colageno-500', '/carrito', '/checkout/success', '/quiz']) {
+  it('cubre catálogo, detalle, carrito, checkout, quiz y evaluación de salud; no el home ni lo demás', () => {
+    for (const path of [
+      '/productos',
+      '/productos/colageno-500',
+      '/carrito',
+      '/checkout/success',
+      '/quiz',
+      '/salud',
+      '/salud/123456',
+    ]) {
       expect(STORE_ROUTE_RE.test(path)).toBe(true);
     }
-    for (const path of ['/', '/productos-nuevos', '/faq', '/formulario', '/login']) {
+    for (const path of ['/', '/productos-nuevos', '/faq', '/formulario', '/login', '/saludable']) {
       expect(STORE_ROUTE_RE.test(path)).toBe(false);
     }
   });
