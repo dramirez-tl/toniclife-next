@@ -251,12 +251,28 @@ export interface InvoiceData {
 // CHECKOUT TYPES
 // ================================
 
-export interface GuestCheckoutInput {
+/** Venta al público: quién atendió la compra y de qué evaluación salió (lib/checkout/retail-sponsor). */
+export interface RetailCheckoutFields {
+  /** Número del distribuidor que atendió a quien compra. Opcional: nunca detiene la compra. */
+  retailSponsorNumber?: string;
+  /** `link` = venía en la liga de la evaluación; `typed` = lo escribió la persona al pagar. */
+  retailSponsorSource?: 'link' | 'typed';
+  /** Sesión de la Evaluación de salud de la que salió la compra. */
+  healthSessionToken?: string;
+}
+
+/** Compra sin cuenta (POST /checkout/guest): solo con la venta al público encendida en el API. */
+export interface GuestCheckoutInput extends RetailCheckoutFields {
   email: string;
   name: string;
   phone: string;
   sessionId?: string;
-  shippingAddress: CheckoutAddress;
+  /** País de la tienda (locale): define moneda, impuesto y envío del pedido. */
+  countryId?: string;
+  /** Envío a domicilio. Para recoger en sucursal no se manda. */
+  shippingAddress?: CheckoutAddress;
+  /** Sucursal donde recoger (con `shippingMethod` = recoger). */
+  pickupBranchId?: string;
   billingAddress?: CheckoutAddress;
   paymentMethod: PaymentMethod;
   paymentData?: Record<string, unknown>;
@@ -268,7 +284,7 @@ export interface GuestCheckoutInput {
   acceptTerms: boolean;
 }
 
-export interface AuthenticatedCheckoutInput {
+export interface AuthenticatedCheckoutInput extends RetailCheckoutFields {
   /** País de la tienda (locale): define moneda, impuesto y envío del pedido. */
   countryId?: string;
   /** Dirección guardada (GET /checkout/addresses): va con `recipientName`/`recipientPhone` y SIN `shippingAddress`. */
@@ -436,4 +452,13 @@ export interface CheckoutSummary {
    * `available`: la tienda puede ofrecer registrar la compra a nombre de otro distribuidor.
    */
   buyForOther?: { available?: boolean; reason?: string } | null;
+  /**
+   * VENTA AL PÚBLICO (solo a quien compra como público y con la venta encendida; un API
+   * anterior no lo manda). `askSponsor`: la tienda pregunta «¿Quién te atendió?». `sponsor`:
+   * el cliente ya quedó ligado a ese distribuidor (se le muestra; no se pregunta).
+   */
+  retail?: {
+    askSponsor?: boolean;
+    sponsor?: { number?: string | null; displayName?: string | null } | null;
+  } | null;
 }

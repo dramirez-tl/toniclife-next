@@ -30,6 +30,7 @@ import { usePickupZoneSync } from '@/hooks/usePickupZoneSync';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from 'sonner';
 import { BuyForOtherBox } from '@/components/checkout/BuyForOtherBox';
+import { RetailSponsorBox } from '@/components/checkout/RetailSponsorBox';
 import { CheckoutSignInGate } from '@/components/checkout/CheckoutSignInGate';
 import { PaymentMethodPicker } from '@/components/checkout/PaymentMethodPicker';
 import { SavedAddressPicker, SavedAddressPickerSkeleton } from '@/components/checkout/SavedAddressPicker';
@@ -48,6 +49,7 @@ import {
 } from '@/hooks/useCart';
 import { getReferralCode } from '@/hooks/useReferralCode';
 import { pilotKeys, usePilotPublicState } from '@/hooks/usePilot';
+import { useRetailConfig } from '@/hooks/useRetail';
 import { formatCurrency } from '@/lib/currency';
 import { useStoreCountry } from '@/hooks/useStoreCountry';
 import { useActiveCountries } from '@/hooks/useConfig';
@@ -63,6 +65,16 @@ import {
 import { standardShippingInfo } from '@/lib/checkout/shipping-method';
 import { isDeliveryBlocked, isHomeDeliveryUnavailable, shouldWaitForStoreCountry, storeCountryName } from '@/lib/checkout/delivery-gates';
 import { oxxoOption, readOxxoConfig } from '@/lib/checkout/payment-options';
+import {
+  boundSponsorName,
+  initialSponsorDraft,
+  isPublicBuyer,
+  retailSponsorFields,
+  shouldAskSponsor,
+  type RetailSponsorDraft,
+} from '@/lib/checkout/retail-sponsor';
+import { forgetHealthPurchase, recallHealthPurchase } from '@/lib/health/purchase';
+import { recallSponsor } from '@/lib/health/sponsor';
 import {
   findPickupBranch,
   isPickupBranchSelectable,
@@ -166,6 +178,15 @@ export default function CheckoutContent() {
   const currentUser = useAppSelector(selectUser);
   const isAuthenticated = !!currentUser;
   const authInitialized = useAppSelector(selectIsInitialized);
+  // COMPRA SIN CUENTA y VENTA AL PÚBLICO (29-dic-2026). Con la venta al público encendida en
+  // el API (`GET /retail/config`), quien no tiene sesión paga como invitado: sus datos, la
+  // entrega y el pago, sin crear cuenta. Apagada (o con un API anterior) esta página es la
+  // de siempre: sin sesión se pinta la puerta de acceso y no viaja ningún campo nuevo.
+  const retailConfig = useRetailConfig();
+  const retailEnabled = retailConfig.data?.enabled === true;
+  const guestMode = !isAuthenticated && retailConfig.data?.guestCheckout === true;
+  // Compra sin cuenta con un correo que ya tiene cuenta (409 del API): se avisa en «Datos».
+  const [guestEmailTaken, setGuestEmailTaken] = useState<string | null>(null);
   // Modo de entrega: envío a domicilio (default) o recoger en sucursal.
   const [deliveryMode, setDeliveryMode] = useState<'delivery' | 'pickup'>(
     'delivery',
@@ -297,17 +318,19 @@ export default function CheckoutContent() {
   const standardShipping = standardShippingInfo(checkoutSummary, selectedShippingMethod);
   const guestCheckout = useGuestCheckout();
   const authenticatedCheckout = useAuthenticatedCheckout();
+  // El pedido va en camino al API (con cuenta o sin ella).
+  const placingOrder = authenticatedCheckout.isPending || guestCheckout.isPending;
   // Piloto: compras del checkout gateadas globalmente desde /admin/sistema.
   const { data: pilotState } = usePilotPublicState();
   const checkoutEnabled = pilotState?.checkoutEnabled ?? false;
 
   // Pago en efectivo en OXXO (lib/checkout/payment-options; solo interfaz, no cambia montos):
-  // se ofrece en la tienda de México, en pesos, con sesión y si el servidor lo tiene
-  // encendido. Para saber si se puede elegir se compara el total que ya se muestra con los
+  // se ofrece en la tienda de México, en pesos, con sesión (o en la compra sin cuenta) y si
+  // el servidor lo tiene encendido. Para saber si se puede elegir se compara el total que ya se muestra con los
   // límites de Stripe; mientras los montos se ponen al día no hay total que comparar.
   const oxxoConfig = readOxxoConfig(pilotState);
   const oxxo = oxxoOption({
-    pilotOxxo: isAuthenticated ? oxxoConfig : null,
+    pilotOxxo: isAuthenticated || guestMode ? oxxoConfig : null,
     storeCountryCode: countryCode,
     currencyCode: cartDisplayCurrency(cart?.currencyCode, currency),
     total: amountsSyncing ? null : checkoutSummary ? checkoutSummary.total : cart?.total,
@@ -320,7 +343,7 @@ export default function CheckoutContent() {
     selectedPaymentMethod === PaymentMethod.OXXO &&
     !oxxo.selectable &&
     !orderResult &&
-    !authenticatedCheckout.isPending
+    !placingOrder
   ) {
     setSelectedPaymentMethod(PaymentMethod.STRIPE);
     setOxxoNotice({ text: t('oxxo.noLongerAvailable') });
@@ -337,8 +360,11 @@ export default function CheckoutContent() {
   const { isLoading: countriesLoading } = useActiveCountries();
   const homeDeliveryUnavailable = isHomeDeliveryUnavailable(checkoutSummary);
   const deliveryBlocked = isDeliveryBlocked(deliveryMode, checkoutSummary);
-  // Un invitado no manda countryId en su pedido: no tiene nada que esperar.
-  const waitingForCountry = shouldWaitForStoreCountry({ countryId, isLoading: isAuthenticated && countriesLoading });
+  // Sin sesión y sin compra sin cuenta no hay pedido que mandar: nada que esperar.
+  const waitingForCountry = shouldWaitForStoreCountry({
+    countryId,
+    isLoading: (isAuthenticated || guestMode) && countriesLoading,
+  });
   const homeDeliveryUnavailableText = t('deliveryHomeUnavailable', {
     country: storeCountryName(countryCode, lang),
   });
@@ -404,7 +430,7 @@ export default function CheckoutContent() {
   // "Pago", se regresa a "Envío". Se ajusta al renderizar; el aviso sale en un efecto.
   // Con el pedido en camino al API no se toca nada: ahí decide su respuesta.
   const pickupProblem =
-    deliveryMode === 'pickup' && !orderResult && !authenticatedCheckout.isPending && !pickupQuery.isPlaceholderData
+    deliveryMode === 'pickup' && !orderResult && !placingOrder && !pickupQuery.isPlaceholderData
       ? pickupSelectionProblem(pickupBranches, pickupBranchId)
       : null;
   if (pickupProblem) {
@@ -455,6 +481,35 @@ export default function CheckoutContent() {
   useEffect(() => {
     if (beneficiaryNotice) toast.warning(beneficiaryNotice.text, { id: 'checkout-beneficiary', duration: 9000 });
   }, [beneficiaryNotice]);
+
+  // «¿QUIÉN TE ATENDIÓ?» (lib/checkout/retail-sponsor): a quien compra como público (sin
+  // cuenta o con cuenta de cliente) se le pregunta qué distribuidor lo atendió. Llega lleno
+  // con el de la liga de su Evaluación de salud; es opcional y nunca detiene la compra. Si
+  // el cliente ya quedó ligado a un distribuidor, el resumen lo dice y no se pregunta. No
+  // depende del código postal: se recuerda mientras el resumen se recotiza.
+  const [healthPurchase] = useState(() => recallHealthPurchase());
+  const [sponsorDraft, setSponsorDraft] = useState<RetailSponsorDraft>(() =>
+    initialSponsorDraft(healthPurchase?.sponsor ?? recallSponsor()),
+  );
+  const summaryAsk = shouldAskSponsor(retailEnabled, checkoutSummary);
+  const summaryBound = boundSponsorName(retailEnabled, checkoutSummary);
+  const summaryPublic = isPublicBuyer(checkoutSummary);
+  const [retailBuyer, setRetailBuyer] = useState<{ ask: boolean; bound: string | null; isPublic: boolean }>({
+    ask: false,
+    bound: null,
+    isPublic: false,
+  });
+  if (
+    checkoutSummary &&
+    (retailBuyer.ask !== summaryAsk || retailBuyer.bound !== summaryBound || retailBuyer.isPublic !== summaryPublic)
+  ) {
+    setRetailBuyer({ ask: summaryAsk, bound: summaryBound, isPublic: summaryPublic });
+  }
+  const boundSponsor = retailBuyer.bound;
+  // Quien compra sin cuenta siempre compra como público: se le pregunta desde el primer momento.
+  const askSponsor = !boundSponsor && (retailBuyer.ask || (guestMode && retailEnabled));
+  const publicBuyer = guestMode || retailBuyer.isPublic;
+  const loginHref = `/login?redirect=${encodeURIComponent(`/${locale}/checkout`)}`;
 
   // Pre-llenar datos de contacto del usuario autenticado (no los reescribe). Se
   // ajusta al renderizar cuando cambia el usuario en sesión, no en un efecto.
@@ -676,6 +731,15 @@ export default function CheckoutContent() {
     }
 
     try {
+      // Venta al público: quién atendió la compra y de qué evaluación salió. Con la venta al
+      // público apagada, o si quien compra es distribuidor o cliente preferente, no agrega nada.
+      const retailFields = retailSponsorFields({
+        retailEnabled,
+        publicBuyer,
+        ask: askSponsor,
+        draft: sponsorDraft,
+        healthSessionToken: healthPurchase?.sessionToken,
+      });
       // Usuarios autenticados (distribuidores/clientes) van por el checkout
       // autenticado; los invitados por el de invitado. En recoger se manda
       // pickupBranchId; en envío, la dirección: una guardada (su id + quién recibe)
@@ -701,14 +765,20 @@ export default function CheckoutContent() {
           requiresInvoice,
           invoiceData: requiresInvoice ? invoiceData : undefined,
           notes: notes || undefined,
+          ...retailFields,
         };
         result = await authenticatedCheckout.mutateAsync(authData);
       } else {
+        // Compra sin cuenta: el país de la tienda y la entrega (a domicilio, la dirección;
+        // para recoger, la sucursal). El API abre la ficha de quien compra con estos datos.
         const checkoutData: GuestCheckoutInput = {
-          email: customerInfo.email,
-          name: customerInfo.name,
+          email: customerInfo.email.trim(),
+          name: customerInfo.name.trim(),
           phone: customerInfo.phone,
-          shippingAddress: buildCheckoutAddress(addressDraft, recipient, shippingCountry),
+          ...(countryId ? { countryId } : {}),
+          ...(isPickup
+            ? { pickupBranchId }
+            : { shippingAddress: buildCheckoutAddress(addressDraft, recipient, shippingCountry) }),
           paymentMethod: selectedPaymentMethod,
           shippingMethod: selectedShippingMethod,
           requiresInvoice,
@@ -718,11 +788,14 @@ export default function CheckoutContent() {
           // a la tienda (ReferralCodeCapture), si lo hay.
           referralCode: getReferralCode() || undefined,
           acceptTerms,
+          ...retailFields,
         };
         result = await guestCheckout.mutateAsync(checkoutData);
       }
 
       if (result.success) {
+        // El pedido ya se creó: la siguiente compra no hereda esta evaluación.
+        forgetHealthPurchase();
         setOrderResult({
           orderId: result.orderId,
           orderNumber: result.orderNumber,
@@ -742,6 +815,15 @@ export default function CheckoutContent() {
     } catch (error: unknown) {
       // 409 CHK_COUNTRY_MISMATCH (C2): el API no creó el pedido; aviso con enlace al carrito y a su tienda.
       if (reportCheckoutCountryMismatch(error)) return;
+      // 409 CHK_GUEST_EMAIL_HAS_ACCOUNT (compra sin cuenta): ese correo ya tiene una cuenta.
+      // No se creó el pedido ni se cobró: se regresa a «Datos», donde queda el aviso con el
+      // enlace para iniciar sesión (el carrito se conserva al entrar).
+      if (catalogErrorCode(error) === 'CHK_GUEST_EMAIL_HAS_ACCOUNT') {
+        setGuestEmailTaken(customerInfo.email.trim().toLowerCase());
+        setCurrentStep('info');
+        toast.error(t('guest.emailHasAccount'), { duration: 9000 });
+        return;
+      }
       // 422 CHK_ADDRESS_NOT_USABLE: el API no aceptó la dirección guardada (es de otro
       // país o le faltan datos). No se creó el pedido: se regresa a "Envío" con esa
       // dirección abierta en el formulario para completarla; ya no se ofrece tal cual.
@@ -801,7 +883,10 @@ export default function CheckoutContent() {
   // misma cuenta). No se pinta un resumen sin productos; con el pedido ya creado, sí la
   // confirmación.
   const emptyCartPending = !orderResult && (cart?.items.length === 0 || (cartEmpty && cartSettling));
-  if (cartLoading || !authInitialized || emptyCartPending) {
+  // Sin sesión todavía no se sabe si se puede comprar sin cuenta: se espera esa respuesta
+  // en vez de pintar la puerta de acceso y quitarla un instante después.
+  const guestModePending = authInitialized && !isAuthenticated && retailConfig.isPending;
+  if (cartLoading || !authInitialized || emptyCartPending || guestModePending) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#3E667D]"></div>
@@ -812,7 +897,8 @@ export default function CheckoutContent() {
   // El checkout requiere sesión (el pago se procesa sobre la cuenta).
   // Gate amable en vez de dejar fallar el envío del pedido: Google, iniciar sesión o
   // crear la cuenta. Al entrar con Google aquí mismo, esta puerta deja de pintarse.
-  if (!isAuthenticated) {
+  // Con la compra sin cuenta encendida no hay puerta: se pasa directo a los pasos.
+  if (!isAuthenticated && !guestMode) {
     return <CheckoutSignInGate locale={locale} countryCode={countryCode} />;
   }
 
@@ -903,6 +989,22 @@ export default function CheckoutContent() {
                 </CardHeader>
                 <CardContent>
                   <form onSubmit={handleInfoSubmit} className="space-y-6">
+                    {/* Compra sin cuenta: se dice de entrada, con el atajo para quien ya tiene cuenta. */}
+                    {guestMode && (
+                      <div className="rounded-lg border border-[#a7c1e2]/40 bg-[#C8DDF2]/15 p-4 text-sm">
+                        <p className="font-semibold text-[#2f5165]">{t('guest.title')}</p>
+                        <p className="mt-0.5 text-gray-600">
+                          {t('guest.body')}{' '}
+                          <Link
+                            href={loginHref}
+                            className="font-medium text-[#3E667D] underline underline-offset-2 hover:text-[#2f5165]"
+                          >
+                            {t('guest.signIn')}
+                          </Link>
+                        </p>
+                      </div>
+                    )}
+
                     <div className="space-y-1.5">
                       <Label>{t('email')}</Label>
                       <Input
@@ -912,6 +1014,17 @@ export default function CheckoutContent() {
                         placeholder={t('emailPlaceholder')}
                         required
                       />
+                      {guestMode &&
+                        (guestEmailTaken && guestEmailTaken === customerInfo.email.trim().toLowerCase() ? (
+                          <p role="alert" className="text-sm text-red-600">
+                            {t('guest.emailHasAccount')}{' '}
+                            <Link href={loginHref} className="font-medium underline underline-offset-2">
+                              {t('guest.signIn')}
+                            </Link>
+                          </p>
+                        ) : (
+                          <p className="text-xs text-gray-500">{t('guest.emailHint')}</p>
+                        ))}
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -949,6 +1062,13 @@ export default function CheckoutContent() {
                         onPendingChange={setBeneficiaryPending}
                         countryId={countryId}
                       />
+                    )}
+
+                    {/* Venta al público: «¿Quién te atendió?» (opcional) o, si el cliente ya
+                        quedó ligado a un distribuidor, quién lo atiende
+                        (components/checkout/RetailSponsorBox). */}
+                    {(askSponsor || boundSponsor) && (
+                      <RetailSponsorBox draft={sponsorDraft} onChange={setSponsorDraft} boundName={boundSponsor} />
                     )}
 
                     <Button type="submit" size="lg" className="w-full">
@@ -1141,6 +1261,7 @@ export default function CheckoutContent() {
                               error={addressError}
                               saveAddress={shipping.saveAddress}
                               onSaveAddressChange={(save) => setShipping((state) => ({ ...state, saveAddress: save }))}
+                              canSaveAddress={!guestMode}
                               title={
                                 addressOptions.length === 0
                                   ? undefined
@@ -1305,7 +1426,7 @@ export default function CheckoutContent() {
                         config={oxxoConfig}
                         formatAmount={fmt}
                         lang={lang}
-                        disabled={authenticatedCheckout.isPending}
+                        disabled={placingOrder}
                       />
                     ) : (
                       <div className="flex items-center gap-3 rounded-lg border-2 border-[#a7c1e2] bg-[#C8DDF2]/5 p-4">

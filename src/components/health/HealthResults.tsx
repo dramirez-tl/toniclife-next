@@ -4,10 +4,14 @@
 // cada una con su porqué, su precio público y, si el producto tiene sabores, su selector.
 //
 // Dos modos, según lo que el API diga de quien mira (`canBuy`):
-//   · compra: «Agregar al carrito» (hoy, distribuidores y clientes preferentes con sesión);
+//   · compra: la persona COMPRA desde aquí, sin depender de nadie: «Comprar ahora» en cada
+//     opción, «Comprar mis N opciones» y, con algo en el carrito, «Ir a pagar». Con la venta
+//     al público encendida esto incluye a quien no tiene cuenta (el pago no la pide);
 //   · recomendación: la venta al público sigue apagada → «Pídelos con tu distribuidor», con
 //     la lista lista para mandarla por WhatsApp. Sin carrito: nadie compra algo que no se
 //     le acreditaría a nadie.
+// Al agregar una opción el navegador recuerda de qué evaluación salió la compra y quién la
+// atendió (`rememberHealthPurchase`): el pago lo propone en «¿Quién te atendió?».
 // No hay «compatibilidad %»: era un número inventado.
 
 import { useMemo, useState } from 'react';
@@ -16,6 +20,7 @@ import { useTranslations } from 'next-intl';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowPathIcon,
+  ArrowRightIcon,
   ChatBubbleLeftRightIcon,
   ClipboardDocumentIcon,
   EnvelopeIcon,
@@ -33,12 +38,22 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { COUNTRIES, type CountryCode } from '@/i18n/config';
+import { useRouter } from '@/i18n/routing';
 import { formatCurrency } from '@/lib/currency';
 import { useStoreCountry } from '@/hooks/useStoreCountry';
-import { cartKeys, useAddCartItem } from '@/hooks/useCart';
+import { cartKeys, useAddCartItem, useCart } from '@/hooks/useCart';
+import { usePilotPublicState } from '@/hooks/usePilot';
 import { useTrackCartAdd } from '@/hooks/useQuiz';
-import { addedQuantity, bundleAddOutcome, bundlePendingAfterCountryChange, mapCartError } from '@/lib/storefront/cart-logic';
+import { useRetailConfig } from '@/hooks/useRetail';
+import {
+  addedQuantity,
+  bundleAddOutcome,
+  bundlePendingAfterCountryChange,
+  buyNowDestination,
+  mapCartError,
+} from '@/lib/storefront/cart-logic';
 import { addPendingToCartCountryChange } from '@/lib/storefront/cart-country-dialog-store';
+import { missingFromCart, rememberHealthPurchase } from '@/lib/health/purchase';
 import { healthEvalUrl } from '@/lib/health/sponsor';
 import {
   isRecommendationMode,
@@ -48,6 +63,8 @@ import {
   whatsappShareUrl,
   type HealthPick,
 } from '@/lib/health/results';
+import { useAppSelector } from '@/store/hooks';
+import { selectUser } from '@/store/slices/authSlice';
 import type { Cart } from '@/types/cart';
 import type { HealthVariant, QuizResult } from '@/types/quiz';
 
@@ -74,6 +91,18 @@ export function HealthResults({ result, onRestart, onSaveEmail }: HealthResultsP
   const queryClient = useQueryClient();
   const trackCartAdd = useTrackCartAdd();
 
+  const router = useRouter();
+  const tBuyNow = useTranslations('storefront.cart.buyNow');
+  // El carrito ya lo lee el layout de la tienda (diálogo de cambio de país): aquí no cuesta otra consulta.
+  const { data: storeCart } = useCart();
+  const { data: pilotState } = usePilotPublicState();
+  const checkoutEnabled = pilotState?.checkoutEnabled ?? false;
+  const retailConfig = useRetailConfig();
+  const signedIn = !!useAppSelector(selectUser);
+  // Una compra de varios pasos (agregar y luego ir al pago) mantiene los botones ocupados.
+  const [busy, setBusy] = useState(false);
+  const working = busy || addToCart.isPending;
+
   const sponsor = result.sponsor?.displayName ? result.sponsor : null;
   const recommendationMode = isRecommendationMode(top, selection);
   const chosen = (pick: HealthPick) => selectedVariant(pick, selection[pick.key]);
@@ -84,6 +113,10 @@ export function HealthResults({ result, onRestart, onSaveEmail }: HealthResultsP
     COUNTRIES.find((c) => c.code === (result.countryCode || '').toUpperCase())?.code ?? storeCountry;
   const disclaimerKey =
     sessionCountry === 'MX' ? 'disclaimerMX' : sessionCountry === 'US' ? 'disclaimerUS' : 'disclaimerOther';
+
+  /** El pago sabrá de qué evaluación salió la compra y quién la atendió. */
+  const rememberPurchase = () =>
+    rememberHealthPurchase({ sessionToken: result.sessionToken, sponsor: result.sponsor });
 
   // ── Carrito (mismo contrato que el resto de la tienda) ───────────────────
   /** Agrega UNA pieza. Devuelve cuántas entraron, o 'country_change' si el carrito es de otro país. */
@@ -99,23 +132,59 @@ export function HealthResults({ result, onRestart, onSaveEmail }: HealthResultsP
       return mapCartError(err).kind === 'country_change' ? 'country_change' : 0;
     }
     const added = addedQuantity(before, lineQty(cart), 1);
-    if (added > 0 && result.sessionToken) {
-      trackCartAdd.mutate({ sessionToken: result.sessionToken, productId: variant.productId });
+    if (added > 0) {
+      rememberPurchase();
+      if (result.sessionToken) {
+        trackCartAdd.mutate({ sessionToken: result.sessionToken, productId: variant.productId });
+      }
     }
     return added;
   };
 
+  // ── Ir a pagar ───────────────────────────────────────────────────────────
+  /** El carrito YA actualizado: cada alta deja la respuesta del API en la caché. */
+  const cartItemsNow = () => queryClient.getQueryData<Cart>(cartKeys.cart())?.items ?? [];
+
+  const goToPay = () => {
+    // El pago no revisa existencias al pintarse: con líneas agotadas se va al carrito, que
+    // explica cuáles. Con el pago en línea apagado también, con su aviso.
+    const destination = buyNowDestination({ checkoutEnabled, items: cartItemsNow() });
+    if (destination.reason === 'checkout_off') toast.info(tBuyNow('checkoutSoon'));
+    router.push(destination.href);
+  };
+  const payAction = { label: t('goToPay'), onClick: goToPay };
+
   const handleAdd = async (pick: HealthPick) => {
     const variant = chosen(pick);
     const added = await addOne(variant);
-    if (added !== 'country_change' && added > 0) toast.success(t('added', { name: pickLine(pick, variant) }));
+    if (added !== 'country_change' && added > 0) {
+      toast.success(t('added', { name: pickLine(pick, variant) }), { action: payAction });
+    }
+  };
+
+  /** «Comprar ahora»: la opción entra al carrito (si no estaba ya) y se va directo al pago. */
+  const handleBuyNow = async (pick: HealthPick) => {
+    const variant = chosen(pick);
+    setBusy(true);
+    try {
+      if (missingFromCart([variant], cartItemsNow()).length > 0) {
+        const added = await addOne(variant);
+        // Otro país: sigue el diálogo «Vaciar y cambiar». Si no entró, el motivo ya se avisó.
+        if (added === 'country_change' || added === 0) return;
+      } else {
+        rememberPurchase();
+      }
+      goToPay();
+    } finally {
+      setBusy(false);
+    }
   };
 
   const buyableTop = top.filter((pick) => chosen(pick).canBuy);
   const canAddAll = !recommendationMode && buyableTop.length > 1 && buyableTop.length === top.length;
 
-  const handleAddAll = async () => {
-    const bundle = top.map(chosen);
+  /** Agrega un paquete en orden. `null` = el carrito es de otro país (sigue su diálogo). */
+  const addBundle = async (bundle: HealthVariant[]): Promise<number[] | null> => {
     const added: number[] = [];
     for (const [index, variant] of bundle.entries()) {
       const outcome = await addOne(variant);
@@ -127,16 +196,55 @@ export function HealthResults({ result, onRestart, onSaveEmail }: HealthResultsP
             quantity: 1,
           })),
         );
-        return;
+        return null;
       }
       added.push(outcome);
     }
-    const outcome = bundleAddOutcome(added);
-    if (outcome === 'all') toast.success(t('bundleAdded'));
-    else if (outcome === 'partial') {
-      toast.info(t('bundlePartial', { added: added.filter((n) => n > 0).length, total: added.length }));
+    return added;
+  };
+
+  const handleAddAll = async () => {
+    setBusy(true);
+    try {
+      const added = await addBundle(top.map(chosen));
+      if (!added) return;
+      const outcome = bundleAddOutcome(added);
+      if (outcome === 'all') toast.success(t('bundleAdded'), { action: payAction });
+      else if (outcome === 'partial') {
+        toast.info(t('bundlePartial', { added: added.filter((n) => n > 0).length, total: added.length }), {
+          action: payAction,
+        });
+      }
+    } finally {
+      setBusy(false);
     }
   };
+
+  /**
+   * «Comprar mis N opciones»: agrega las que todavía no están en el carrito (no duplica las
+   * que la persona ya había agregado) y va al pago. Con al menos una en el carrito se sigue;
+   * las que no entraron ya se avisaron una por una.
+   */
+  const handleBuyAll = async () => {
+    const wanted = buyableTop.map(chosen);
+    setBusy(true);
+    try {
+      const added = await addBundle(missingFromCart(wanted, cartItemsNow()));
+      if (!added) return;
+      const stillMissing = missingFromCart(wanted, cartItemsNow()).length;
+      if (stillMissing === wanted.length) return;
+      rememberPurchase();
+      if (stillMissing > 0) {
+        toast.info(t('bundlePartial', { added: wanted.length - stillMissing, total: wanted.length }));
+      }
+      goToPay();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const cartCount = storeCart?.itemCount ?? 0;
+  const showNoAccount = !signedIn && retailConfig.data?.guestCheckout === true;
 
   // ── «Pídelos con tu distribuidor» ────────────────────────────────────────
   const listText = [
@@ -225,12 +333,14 @@ export function HealthResults({ result, onRestart, onSaveEmail }: HealthResultsP
                 optionLabel={t('option', { n: index + 1 })}
                 flavorLabel={t('flavor')}
                 addLabel={t('add')}
+                buyNowLabel={t('buyNow')}
                 askOnlyLabel={t('askOnly')}
                 price={fmt(chosen(pick))}
                 formatOption={(v) => v.variantLabel || v.productName}
                 onSelect={(productId) => setSelection((s) => ({ ...s, [pick.key]: productId }))}
                 onAdd={() => handleAdd(pick)}
-                adding={addToCart.isPending}
+                onBuyNow={() => handleBuyNow(pick)}
+                adding={working}
                 recommendationMode={recommendationMode}
               />
             </li>
@@ -238,13 +348,33 @@ export function HealthResults({ result, onRestart, onSaveEmail }: HealthResultsP
         </ol>
       )}
 
-      {canAddAll && (
-        <div className="mt-6">
-          <Button size="lg" className="w-full sm:w-auto" onClick={handleAddAll} disabled={addToCart.isPending}>
-            <ShoppingCartIcon className="h-5 w-5" />
-            {t('addAll', { count: top.length })}
-          </Button>
-        </div>
+      {/* Modo compra: se compran aquí mismo, sin depender de nadie */}
+      {!recommendationMode && buyableTop.length > 0 && (
+        <section className="mt-8 rounded-2xl bg-primary p-6 text-primary-foreground sm:p-8">
+          <h2 className="text-xl font-bold sm:text-2xl">{t('buyTitle')}</h2>
+          <p className="mt-2 max-w-[55ch] text-primary-foreground/85">
+            {t('buyBody')}
+            {showNoAccount ? ` ${t('buyNoAccount')}` : ''}
+          </p>
+          <div className="mt-5 grid gap-3 sm:grid-cols-2">
+            <Button size="lg" variant="secondary" className="w-full" onClick={handleBuyAll} disabled={working}>
+              {t('buyAll', { count: buyableTop.length })}
+              <ArrowRightIcon className="h-5 w-5" />
+            </Button>
+            {canAddAll && (
+              <Button
+                size="lg"
+                variant="outline"
+                className="w-full border-white/40 bg-transparent text-primary-foreground hover:bg-white/10 hover:text-primary-foreground"
+                onClick={handleAddAll}
+                disabled={working}
+              >
+                <ShoppingCartIcon className="h-5 w-5" />
+                {t('addAll', { count: top.length })}
+              </Button>
+            )}
+          </div>
+        </section>
       )}
 
       {/* Modo recomendación: se piden con el distribuidor */}
@@ -301,7 +431,7 @@ export function HealthResults({ result, onRestart, onSaveEmail }: HealthResultsP
                         variant="outline"
                         className="mt-1"
                         onClick={() => handleAdd(pick)}
-                        disabled={addToCart.isPending}
+                        disabled={working}
                         aria-label={`${t('add')}: ${pick.title}`}
                       >
                         <ShoppingCartIcon className="h-4 w-4" />
@@ -388,6 +518,20 @@ export function HealthResults({ result, onRestart, onSaveEmail }: HealthResultsP
       </div>
 
       <p className="mt-8 border-t border-gray-100 pt-4 text-xs leading-relaxed text-gray-500">{t(disclaimerKey)}</p>
+
+      {/* Con algo en el carrito, el pago queda siempre a un toque */}
+      {!recommendationMode && cartCount > 0 && (
+        <div
+          className="sticky bottom-4 z-10 mt-6 flex items-center justify-between gap-4 rounded-2xl border border-gray-200 bg-white p-3 pl-5 shadow-lg shadow-primary/10"
+          aria-live="polite"
+        >
+          <p className="min-w-0 text-sm font-medium text-gray-800">{t('cartBar', { count: cartCount })}</p>
+          <Button onClick={goToPay} disabled={working} className="shrink-0">
+            {t('goToPay')}
+            <ArrowRightIcon className="h-4 w-4" />
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
@@ -425,11 +569,13 @@ function PickCard({
   optionLabel,
   flavorLabel,
   addLabel,
+  buyNowLabel,
   askOnlyLabel,
   price,
   formatOption,
   onSelect,
   onAdd,
+  onBuyNow,
   adding,
   recommendationMode,
 }: {
@@ -438,11 +584,13 @@ function PickCard({
   optionLabel: string;
   flavorLabel: string;
   addLabel: string;
+  buyNowLabel: string;
   askOnlyLabel: string;
   price: string;
   formatOption: (variant: HealthVariant) => string;
   onSelect: (productId: string) => void;
   onAdd: () => void;
+  onBuyNow: () => void;
   adding: boolean;
   recommendationMode: boolean;
 }) {
@@ -462,9 +610,9 @@ function PickCard({
 
       {pick.reason && <p className="mt-4 max-w-[65ch] leading-relaxed text-gray-700">{pick.reason}</p>}
 
-      <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
         {pick.variants.length > 1 ? (
-          <label className="block min-w-0 sm:w-64">
+          <label className="block min-w-0 sm:w-56">
             <span className="mb-1 block text-xs font-medium text-gray-600">{flavorLabel}</span>
             <Select value={variant.productId} onValueChange={onSelect}>
               <SelectTrigger className="w-full" aria-label={`${flavorLabel}: ${pick.title}`}>
@@ -484,10 +632,17 @@ function PickCard({
         )}
 
         {variant.canBuy ? (
-          <Button onClick={onAdd} disabled={adding} className="w-full sm:w-auto">
-            <ShoppingCartIcon className="h-5 w-5" />
-            {addLabel}
-          </Button>
+          // En celular «Comprar ahora» va arriba; en pantalla ancha, a la derecha.
+          <div className="flex flex-col-reverse gap-2 sm:flex-row">
+            <Button variant="outline" onClick={onAdd} disabled={adding} className="w-full sm:w-auto">
+              <ShoppingCartIcon className="h-5 w-5" />
+              {addLabel}
+            </Button>
+            <Button onClick={onBuyNow} disabled={adding} className="w-full sm:w-auto">
+              {buyNowLabel}
+              <ArrowRightIcon className="h-4 w-4" />
+            </Button>
+          </div>
         ) : (
           !recommendationMode && <p className="text-sm font-medium text-gray-500">{askOnlyLabel}</p>
         )}

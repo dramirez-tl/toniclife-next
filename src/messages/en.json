@@ -875,6 +875,25 @@
       "bannerBody": "We're putting the final touches on the store. You can build your cart and review your order; checkout will be enabled shortly.",
       "blocked": "Online purchases will be available very soon. Thank you for your patience."
     },
+    "guest": {
+      "title": "Check out without an account",
+      "body": "We only need your email to send your order confirmation and tracking. Already have an account?",
+      "signIn": "Sign in",
+      "emailHasAccount": "This email already has an account. To buy with it you need to sign in; your cart is kept.",
+      "emailHint": "We'll send your order confirmation there."
+    },
+    "retailSponsor": {
+      "label": "Who helped you?",
+      "optional": "(optional)",
+      "placeholder": "Distributor number",
+      "hint": "If a Tonic Life distributor recommended these products, enter their number. If you don't know it, leave it blank and continue.",
+      "checking": "Looking up…",
+      "found": "Distributor found",
+      "notFound": "We couldn't find that number. Check it or leave it blank: you can continue with your purchase.",
+      "unknown": "We couldn't verify it right now. You can continue with your purchase.",
+      "attendedBy": "Your distributor: {name}",
+      "boundNote": "They have been your distributor since your first purchase."
+    },
     "confirmation": {
       "loading": "Loading your order confirmation…",
       "title": "Order confirmed!",
@@ -1094,7 +1113,8 @@
       "consentRequired": "Check the box to start.",
       "start": "Start evaluation",
       "starting": "Getting ready…",
-      "resume": "Continue the evaluation I left unfinished"
+      "resume": "Continue the evaluation I left unfinished",
+      "viewResults": "See the results of my previous evaluation"
     },
     "page": {
       "loading": "Loading…",
@@ -1149,6 +1169,13 @@
       "linkCopied": "Link copied",
       "copyError": "Could not copy",
       "restart": "Take the evaluation again",
+      "buyNow": "Buy now",
+      "buyTitle": "Buy them right here",
+      "buyBody": "Pay online and choose whether to pick them up at a branch or have them delivered.",
+      "buyNoAccount": "No account needed.",
+      "buyAll": "{count, plural, one {Buy my option} other {Buy my # options}}",
+      "goToPay": "Go to checkout",
+      "cartBar": "{count, plural, one {You have # item in your cart} other {You have # items in your cart}}",
       "disclaimerMX": "This product is not a medicine. The use of this product is the responsibility of the person who recommends it and the person who uses it. This evaluation is wellness guidance and does not replace advice from a health professional.",
       "disclaimerUS": "These statements have not been evaluated by the Food and Drug Administration. These products are not intended to diagnose, treat, cure, or prevent any disease. This evaluation is wellness guidance and does not replace advice from a health professional.",
       "disclaimerOther": "These products are not medicines. This evaluation is wellness guidance and does not replace advice from a health professional."
@@ -1497,6 +1524,27 @@
         "copyError": "Could not copy the link",
         "qrError": "Could not generate the QR code",
         "qrDownloaded": "QR code downloaded"
+      },
+      "retailSales": {
+        "title": "My link sales",
+        "body": "What the people you serve have bought.",
+        "period": "Period {name}",
+        "periodFallback": "Current period",
+        "paidSales": "Paid sales",
+        "points": "Points",
+        "pendingSales": "Awaiting payment",
+        "profit": "Your earnings this period",
+        "lastSales": "Latest sales",
+        "empty": "You don't have link sales yet. Share your link: what the people you serve buy will show up here.",
+        "status": {
+          "pending": "Awaiting payment",
+          "confirmed": "Paid",
+          "cancelled": "Cancelled"
+        },
+        "order": "Order {number}",
+        "salePoints": "{points} pts",
+        "pendingNote": "Points are added once the customer pays.",
+        "showingLast": "{count, plural, one {Showing your latest sale.} other {Showing your latest # sales.}}"
       },
       "share": {
         "title": "Share and earn commission",

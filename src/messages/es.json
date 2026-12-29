@@ -875,6 +875,25 @@
       "bannerBody": "Estamos afinando los últimos detalles de la tienda. Puedes armar tu carrito y revisar tu pedido; el pago se habilitará en breve.",
       "blocked": "Las compras en línea estarán disponibles muy pronto. Gracias por tu paciencia."
     },
+    "guest": {
+      "title": "Compra sin crear una cuenta",
+      "body": "Solo necesitamos tu correo para enviarte la confirmación y el seguimiento de tu pedido. ¿Ya tienes cuenta?",
+      "signIn": "Inicia sesión",
+      "emailHasAccount": "Este correo ya tiene una cuenta. Para comprar con él hay que iniciar sesión; tu carrito se conserva.",
+      "emailHint": "Ahí te llega la confirmación de tu compra."
+    },
+    "retailSponsor": {
+      "label": "¿Quién te atendió?",
+      "optional": "(opcional)",
+      "placeholder": "Número de distribuidor",
+      "hint": "Si un distribuidor Tonic Life te recomendó estos productos, escribe su número. Si no lo sabes, déjalo vacío y continúa.",
+      "checking": "Buscando…",
+      "found": "Distribuidor encontrado",
+      "notFound": "No encontramos ese número. Revísalo o déjalo vacío: puedes continuar con tu compra.",
+      "unknown": "No pudimos verificarlo en este momento. Puedes continuar con tu compra.",
+      "attendedBy": "Te atiende: {name}",
+      "boundNote": "Es tu distribuidor desde tu primera compra."
+    },
     "confirmation": {
       "loading": "Cargando la confirmación de tu pedido…",
       "title": "¡Pedido confirmado!",
@@ -1094,7 +1113,8 @@
       "consentRequired": "Marca la casilla para comenzar.",
       "start": "Comenzar evaluación",
       "starting": "Preparando…",
-      "resume": "Continuar la evaluación que dejé a medias"
+      "resume": "Continuar la evaluación que dejé a medias",
+      "viewResults": "Ver los resultados de mi evaluación anterior"
     },
     "page": {
       "loading": "Cargando…",
@@ -1149,6 +1169,13 @@
       "linkCopied": "Liga copiada",
       "copyError": "No se pudo copiar",
       "restart": "Hacer la evaluación otra vez",
+      "buyNow": "Comprar ahora",
+      "buyTitle": "Cómpralas aquí mismo",
+      "buyBody": "Paga en línea y elige si las recoges en una sucursal o te las enviamos a domicilio.",
+      "buyNoAccount": "No necesitas crear una cuenta.",
+      "buyAll": "{count, plural, one {Comprar mi opción} other {Comprar mis # opciones}}",
+      "goToPay": "Ir a pagar",
+      "cartBar": "{count, plural, one {Tienes # producto en tu carrito} other {Tienes # productos en tu carrito}}",
       "disclaimerMX": "Este producto no es un medicamento. El consumo de este producto es responsabilidad de quien lo recomienda y de quien lo usa. Esta evaluación es una orientación de bienestar y no sustituye la consulta con un profesional de la salud.",
       "disclaimerUS": "Estas afirmaciones no han sido evaluadas por la Administración de Alimentos y Medicamentos (FDA). Estos productos no pretenden diagnosticar, tratar, curar ni prevenir ninguna enfermedad. Esta evaluación es una orientación de bienestar y no sustituye la consulta con un profesional de la salud.",
       "disclaimerOther": "Estos productos no son medicamentos. Esta evaluación es una orientación de bienestar y no sustituye la consulta con un profesional de la salud."
@@ -1497,6 +1524,27 @@
         "copyError": "No se pudo copiar la liga",
         "qrError": "No se pudo generar el código QR",
         "qrDownloaded": "Código QR descargado"
+      },
+      "retailSales": {
+        "title": "Mis ventas por liga",
+        "body": "Lo que compraron las personas que atiendes.",
+        "period": "Periodo {name}",
+        "periodFallback": "Periodo en curso",
+        "paidSales": "Ventas pagadas",
+        "points": "Puntos",
+        "pendingSales": "Esperando pago",
+        "profit": "Tu ganancia del periodo",
+        "lastSales": "Últimas ventas",
+        "empty": "Todavía no tienes ventas por tu liga. Compártela: lo que compren las personas que atiendes aparece aquí.",
+        "status": {
+          "pending": "Esperando pago",
+          "confirmed": "Pagada",
+          "cancelled": "Cancelada"
+        },
+        "order": "Pedido {number}",
+        "salePoints": "{points} pts",
+        "pendingNote": "Los puntos se suman cuando el cliente paga.",
+        "showingLast": "{count, plural, one {Se muestra tu última venta.} other {Se muestran tus últimas # ventas.}}"
       },
       "share": {
         "title": "Comparte y gana comisión",
