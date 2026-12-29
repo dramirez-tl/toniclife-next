@@ -39,6 +39,7 @@ import { exportToCsv } from '@/lib/csv-export';
 import {
   PROMOTIONAL_PRODUCT_TYPE,
   PROMO_DELIVERIES_CSV_HEADERS,
+  exportFileDate,
   promoDeliveriesCsvRows,
   promoMovementHint,
   promoMovementLabel,
@@ -294,7 +295,7 @@ function KardexContent() {
       }
       const code = first.product?.code || kardexData?.product?.code || 'promo';
       const safeCode = code.replace(/[^a-zA-Z0-9]/g, '-');
-      const dateStr = new Date().toISOString().slice(0, 10);
+      const dateStr = exportFileDate();
       exportToCsv(
         `entregas-${safeCode}-${dateStr}`,
         PROMO_DELIVERIES_CSV_HEADERS,
@@ -459,7 +460,7 @@ function KardexContent() {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       const safeCode = code.replace(/[^a-zA-Z0-9]/g, '-');
-      const dateStr = now.toISOString().slice(0, 10);
+      const dateStr = exportFileDate(now);
       link.href = url;
       link.download = `kardex-${safeCode}-${dateStr}.csv`;
       document.body.appendChild(link);

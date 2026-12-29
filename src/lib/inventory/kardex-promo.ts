@@ -121,6 +121,14 @@ export function deliveriesSummaryText(totals: {
   return parts.join(' · ');
 }
 
+/**
+ * Fecha para el nombre de un archivo exportado: AAAA-MM-DD en hora Centro.
+ * `toISOString()` da la fecha en UTC y desde las 18:00 hora Centro ya dice «mañana».
+ */
+export function exportFileDate(now: Date = new Date()): string {
+  return now.toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
+}
+
 export const PROMO_DELIVERIES_CSV_HEADERS = [
   'Folio de venta',
   'Fecha',
