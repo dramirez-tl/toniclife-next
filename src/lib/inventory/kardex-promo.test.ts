@@ -8,6 +8,7 @@ import {
   PROMO_DELIVERIES_CSV_HEADERS,
   deductionText,
   deliveriesSummaryText,
+  exportFileDate,
   promoCodesOf,
   promoDeliveriesCsvRows,
   promoMovementHint,
@@ -217,5 +218,13 @@ describe('promoDeliveriesCsvRows', () => {
     expect(rows[0][4]).toBe('Pendiente');
     expect(rows[0].slice(5, 12)).toEqual(['', '', '', '', '', '', '']);
     expect(rows[0][12]).toBe('');
+  });
+});
+
+describe('exportFileDate', () => {
+  it('usa la fecha de hora Centro, no la de UTC', () => {
+    // 28-dic 18:55 hora Centro = 29-dic 00:55 UTC.
+    expect(exportFileDate(new Date('2026-12-29T00:55:00Z'))).toBe('2026-12-28');
+    expect(exportFileDate(new Date('2026-12-29T06:00:00Z'))).toBe('2026-12-29');
   });
 });
