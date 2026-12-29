@@ -9,6 +9,8 @@ import { Header, Footer } from '@/components/layout';
 import { QuizWelcome, QuizQuestion, QuizResults, QuizProgress, QuizAnalyzing } from '@/components/quiz';
 import { Card } from '@/components/ui';
 import { useStoreCountry } from '@/hooks/useStoreCountry';
+import { useRouter } from '@/i18n/routing';
+import { healthEvalPath, normalizeSponsorNumber } from '@/lib/health/sponsor';
 import { QuizLanguage } from '@/types/quiz';
 import {
   useStartQuiz,
@@ -19,6 +21,7 @@ import {
   useSetGuestInfo,
   useQuizResults,
   useQuizFlow,
+  useQuizConfig,
 } from '@/hooks/useQuiz';
 import { quizService } from '@/services/quiz.service';
 import type {
@@ -336,10 +339,28 @@ function QuizLoadingFallback() {
   );
 }
 
+// Con la Evaluación de salud encendida en el API (`GET /quiz/config`), /quiz manda a
+// /salud conservando la liga del distribuidor (?ref=123 → /salud/123). Apagada, o con un
+// API que aún no conoce esa ruta, el quiz sigue exactamente como estaba.
+function QuizGate() {
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const config = useQuizConfig();
+  const healthEnabled = config.data?.healthEnabled === true;
+  const ref = searchParams.get('ref') || searchParams.get('referral');
+
+  useEffect(() => {
+    if (healthEnabled) router.replace(healthEvalPath(normalizeSponsorNumber(ref)));
+  }, [healthEnabled, ref, router]);
+
+  if (config.isPending || healthEnabled) return <QuizLoadingFallback />;
+  return <QuizPageContent />;
+}
+
 export default function QuizPage() {
   return (
     <Suspense fallback={<QuizLoadingFallback />}>
-      <QuizPageContent />
+      <QuizGate />
     </Suspense>
   );
 }

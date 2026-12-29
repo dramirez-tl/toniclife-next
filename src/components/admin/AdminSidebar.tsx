@@ -23,6 +23,7 @@ import {
   CurrencyDollarIcon,
   TagIcon,
   PhotoIcon,
+  HeartIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   ArrowLeftOnRectangleIcon,
@@ -327,6 +328,9 @@ const navigation: NavItem[] = [
   // boletos emitidos y entrada con QR.
   { name: 'Eventos', href: '/admin/eventos', icon: TicketIcon, permissions: ['events', 'events:read'] },
   { name: 'Banners', href: '/admin/banners', icon: PhotoIcon, permissions: ['config'] },
+  // Catálogo de salud de la Evaluación de salud (mig 245): qué productos recomienda, sus
+  // grupos de sabores y objetivos. El API exige quiz:manage.
+  { name: 'Evaluación de salud', href: '/admin/evaluacion-salud', icon: HeartIcon, permissions: ['quiz:manage'] },
   { name: 'Contenido', href: '/admin/contenido', icon: ComputerDesktopIcon, permissions: ['config'] },
   { name: 'Punto de Venta', href: '/admin/pos', icon: ComputerDesktopIcon, permissions: ['pos:read', 'pos:create', 'pos:*', 'sales.pos', 'sales.pos.read', 'sales.pos.create'] },
   {

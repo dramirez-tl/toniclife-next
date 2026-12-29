@@ -35,6 +35,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { RankMedal } from '@/components/distributor/RankMedal';
 import { SeasonHomeCards } from '@/components/distributor/SeasonHomeCard';
+import { HealthEvalShareCard } from '@/components/distributor/HealthEvalShareCard';
 import { RANK_LABELS } from '@/constants/ranks';
 import type { RankType } from '@/types/network';
 import { useDistributorPaymentData } from '@/hooks/useDistributorPayment';
@@ -1197,6 +1198,14 @@ export default function DistribuidorDashboard() {
                   <ChevronRightIcon className="h-5 w-5 text-[#3E667D]/50 group-hover:text-[#3E667D] transition-colors flex-shrink-0" />
                 </div>
               </Link>
+            )}
+
+            {/* ══════════════ Evaluación de salud ══════════════
+                La liga del distribuidor (/{idioma}-{país}/salud/{su número}). Solo sale con
+                la evaluación nueva encendida en el API; con la tienda solo para
+                distribuidores el público no podría abrirla, así que también se oculta. */}
+            {!membersOnly && (
+              <HealthEvalShareCard sponsorNumber={profile?.code || referralCode} accountCountry={user?.countryCode} />
             )}
 
             {/* ══════════════ Comparte y gana ══════════════

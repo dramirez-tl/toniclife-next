@@ -5,7 +5,7 @@ import { isIndexingAllowed, siteBaseUrl } from '@/lib/storefront/site';
 // robots.txt — fail-closed: TODO bloqueado salvo que el proyecto de producción
 // declare NEXT_PUBLIC_ALLOW_INDEXING=true. Staging y previews nunca se indexan.
 // Tienda solo para distribuidores (storefront.access_mode = members): además
-// se bloquean catálogo, productos y quiz (viven detrás del login).
+// se bloquean catálogo, productos, quiz y evaluación de salud (viven detrás del login).
 export default async function robots(): Promise<MetadataRoute.Robots> {
   if (!isIndexingAllowed()) {
     return { rules: [{ userAgent: '*', disallow: '/' }] };
@@ -27,7 +27,7 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
           '/*/carrito',
           '/*/checkout',
           ...(access.membersOnly
-            ? ['/productos', '/quiz', '/*/productos', '/*/quiz']
+            ? ['/productos', '/quiz', '/salud', '/*/productos', '/*/quiz', '/*/salud']
             : []),
         ],
       },

@@ -18,6 +18,8 @@ import type {
   TrackCartAddInput,
   TrackPurchaseInput,
   TrackResponse,
+  QuizConfig,
+  SponsorLookup,
 } from '@/types/quiz';
 
 // Session token persistence
@@ -66,6 +68,22 @@ class QuizService {
 
   clearSession(): void {
     clearSessionToken();
+  }
+
+  // ================================
+  // EVALUACIÓN DE SALUD
+  // ================================
+
+  /** Qué versión de la evaluación atiende el ambiente (interruptor del API). */
+  async getConfig(): Promise<QuizConfig> {
+    const response = await api.get<QuizConfig>('/quiz/config');
+    return response.data;
+  }
+
+  /** ¿El número de la liga es de un distribuidor activo? Solo nombre de pila e inicial. */
+  async lookupSponsor(number: string): Promise<SponsorLookup> {
+    const response = await api.get<SponsorLookup>(`/quiz/sponsor/${encodeURIComponent(number)}`);
+    return response.data;
   }
 
   // ================================

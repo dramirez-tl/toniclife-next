@@ -26,6 +26,7 @@ import { StoreAccountLinks, StoreAccountMenu } from './StoreAccountMenu';
 import { CartDrawer } from '@/components/cart/CartDrawer';
 import { openCartDrawer } from '@/lib/storefront/cart-drawer-store';
 import { useStorefrontAccess } from '@/hooks/useStorefrontAccess';
+import { useQuizConfig } from '@/hooks/useQuiz';
 
 // Objetivo táctil de 44 px (antes ~40) y foco visible.
 const CART_ICON_CLASS =
@@ -39,12 +40,14 @@ interface NavItem {
 }
 
 // `name` = clave i18n estable (nav.<name>); el texto visible lo resuelve t().
-const navigation: NavItem[] = [
+const BASE_NAVIGATION: NavItem[] = [
   { name: 'home', href: '/' },
   { name: 'products', href: '/productos' },
-  // «Evaluación de Salud» (/quiz) se quitó del menú a petición de Sistemas
-  // (Diego, 9-dic-2026). La página sigue existiendo; solo ya no se ofrece aquí.
 ];
+// «Evaluación de Salud» se quitó del menú el 9-dic-2026 (Diego) y regresa el 28-dic-2026 a
+// petición de Dirección, pero SOLO con la evaluación nueva encendida en el API
+// (`GET /quiz/config`): apagada, el menú queda como estaba.
+const HEALTH_NAV_ITEM: NavItem = { name: 'evaluation', href: '/salud' };
 
 // Cookie NEXT_LOCALE como "store" de solo lectura: no emite cambios (el
 // selector recarga la página al elegir), por eso suscribirse es un no-op.
@@ -55,6 +58,11 @@ const readDefaultLocale = () => DEFAULT_LOCALE;
 export function Header() {
   const t = useTranslations();
   const pathname = usePathname();
+  const healthEnabled = useQuizConfig().data?.healthEnabled === true;
+  const navigation = useMemo<NavItem[]>(
+    () => (healthEnabled ? [...BASE_NAVIGATION, HEALTH_NAV_ITEM] : BASE_NAVIGATION),
+    [healthEnabled],
+  );
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
   // País + idioma de la tienda (locale 'es-mx', 'en-us', …). Fuera de la tienda

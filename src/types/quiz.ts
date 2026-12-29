@@ -100,6 +100,52 @@ export interface ProductRecommendation {
   priority: number;
   reason: string;
   categoryName?: string;
+  // ── Evaluación de salud (motor nuevo; ausentes en el quiz anterior) ──
+  /** 'top' = una de las 3 opciones; 'also' = «también te puede interesar». */
+  tier?: 'top' | 'also';
+  /** Quién eligió el producto: la IA o el respaldo por puntaje. */
+  source?: 'ai' | 'fallback';
+  groupKey?: string;
+  /** Nombre del producto sin el sabor (ej. «24 Shake»). */
+  groupName?: string;
+  /** Sabor o presentación del producto mostrado. */
+  variantLabel?: string;
+  /** Quien mira puede comprarlo en la tienda; false = «modo recomendación». */
+  canBuy?: boolean;
+  /** Los sabores del mismo producto (incluye el mostrado). */
+  variants?: HealthVariant[];
+}
+
+/** Un sabor o presentación de un producto recomendado. */
+export interface HealthVariant {
+  productId: string;
+  productSlug: string;
+  productName: string;
+  variantLabel?: string;
+  productImage?: string;
+  price: number;
+  currencyCode: string;
+  canBuy: boolean;
+}
+
+/** Distribuidor de la liga: solo nombre de pila e inicial. */
+export interface QuizSponsor {
+  number: string;
+  displayName: string;
+}
+
+export type QuizAnalysisStatus = 'analyzing' | 'ready';
+
+/** `GET /quiz/config`: qué versión de la evaluación atiende el ambiente. */
+export interface QuizConfig {
+  healthEnabled: boolean;
+}
+
+/** `GET /quiz/sponsor/:number`. */
+export interface SponsorLookup {
+  valid: boolean;
+  number?: string;
+  displayName?: string;
 }
 
 export interface QuizResultSummary {
@@ -119,6 +165,12 @@ export interface QuizResult {
   aiSummary?: string;
   summary?: QuizResultSummary;
   referralCode?: string;
+  // ── Evaluación de salud ──
+  engine?: 'health';
+  analysisStatus?: QuizAnalysisStatus;
+  sponsor?: QuizSponsor;
+  /** País de la sesión (MX, US, CO, GT). */
+  countryCode?: string;
 }
 
 // ================================
@@ -131,6 +183,12 @@ export interface StartQuizInput {
   language?: QuizLanguage;
   /** País de la tienda (locale) — filtra candidatos por almacén/stock/precio del país. */
   countryId?: string;
+  /** País por código (Evaluación de salud): se manda siempre, aunque el catálogo de países no haya cargado. */
+  countryCode?: string;
+  /** Evaluación de salud: la persona aceptó el aviso (obligatorio para empezar). */
+  consentAccepted?: boolean;
+  /** Versión del texto que aceptó. */
+  consentVersion?: string;
   utmSource?: string;
   utmMedium?: string;
   utmCampaign?: string;
@@ -183,6 +241,8 @@ export interface StartQuizResponse {
   totalSteps: number;
   currentStep: number;
   firstQuestion: QuizQuestion;
+  engine?: 'health';
+  sponsor?: QuizSponsor;
 }
 
 export interface AnswerResponse {
@@ -191,6 +251,8 @@ export interface AnswerResponse {
   totalSteps: number;
   isComplete: boolean;
   nextQuestion?: QuizQuestion;
+  /** Evaluación de salud: la última respuesta deja el análisis corriendo aparte. */
+  analysisStatus?: QuizAnalysisStatus;
 }
 
 export interface GenderResponse {
@@ -215,6 +277,8 @@ export interface QuizStatusResponse {
   answeredQuestions: number;
   gender?: QuizGender;
   referralCode?: string;
+  engine?: 'health';
+  analysisStatus?: QuizAnalysisStatus;
 }
 
 export interface TrackResponse {
