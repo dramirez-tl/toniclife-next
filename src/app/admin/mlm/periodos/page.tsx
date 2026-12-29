@@ -43,9 +43,10 @@ import {
 import type {
   MlmPeriod,
   CreatePeriodDto,
-  UpdatePeriodDto,
   PeriodPreview,
 } from '@/types/mlm-periods';
+import { apiErrorMessage } from '@/lib/api-error';
+import { toUpdatePeriodDto } from '@/lib/mlm-period-form';
 
 export default function PeriodosPage() {
   const [showForm, setShowForm] = useState(false);
@@ -90,15 +91,18 @@ export default function PeriodosPage() {
     e.preventDefault();
     try {
       if (editingPeriod) {
-        await updateMutation.mutateAsync({ id: editingPeriod.id, dto: formData as UpdatePeriodDto });
+        // El API no admite el código al editar (rechazaba toda la petición).
+        await updateMutation.mutateAsync({ id: editingPeriod.id, dto: toUpdatePeriodDto(formData) });
         toast.success('Periodo actualizado correctamente');
       } else {
         await createMutation.mutateAsync(formData);
         toast.success('Periodo creado correctamente');
       }
       resetForm();
-    } catch {
-      toast.error(editingPeriod ? 'Error al actualizar el periodo' : 'Error al crear el periodo');
+    } catch (err) {
+      toast.error(
+        apiErrorMessage(err, editingPeriod ? 'Error al actualizar el periodo' : 'Error al crear el periodo'),
+      );
     }
   };
 
@@ -389,9 +393,13 @@ export default function PeriodosPage() {
                     value={formData.code}
                     onChange={(e) => setFormData({ ...formData, code: e.target.value })}
                     placeholder="02-2026"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#3E667D] focus:border-transparent"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#3E667D] focus:border-transparent disabled:bg-gray-100 disabled:text-gray-500"
                     required
+                    disabled={Boolean(editingPeriod)}
                   />
+                  {editingPeriod && (
+                    <p className="mt-1 text-xs text-gray-500">El código de un periodo no se puede cambiar.</p>
+                  )}
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Nombre</label>
