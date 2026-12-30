@@ -29,8 +29,17 @@ export interface NxmConfig {
   /** Solo con `sameProductOnly`: los productos de un mismo grupo cuentan juntos. */
   groups?: NxmGroup[];
 }
+/**
+ * Cómo se cierra el precio final de una pieza con "% de descuento": al peso más cercano
+ * (la mitad sube) o quitando los centavos.
+ */
+export type SeasonalPriceRounding = 'nearest' | 'down';
 export interface PercentOffConfig {
   percent: number;
+  /** true = los puntos de las piezas con descuento bajan en el mismo porcentaje. */
+  discountPoints?: boolean;
+  /** Precio final de cada pieza sin centavos. Sin la llave, con centavos. */
+  priceRounding?: SeasonalPriceRounding;
 }
 export interface FixedPriceConfig {
   /** Precio unitario final por código de país (MX, FN, US…). */
