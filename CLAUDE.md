@@ -58,7 +58,9 @@ Ver también el `../CLAUDE.md` raíz.
   7-dic-2026). El pago es por redirección: el API crea el pago y devuelve `paymentUrl`; la web solo
   manda al cliente ahí (checkout, carrito compartido, inscripción).
 - **Extras notables:** `@xyflow/react` (visualización de red MLM), `jspdf`
-  (exportes), `canvas-confetti`, `date-fns`.
+  (exportes), `canvas-confetti`, `date-fns`, `pdfjs-dist` (dibuja en el navegador
+  la primera hoja de un PDF para su miniatura; se carga hasta que se usa, desde
+  `src/lib/pdf-thumbnail.ts` — no importarlo en otro lado de forma directa).
 
 > ✅ `class-variance-authority` (`cva`) **sí se usa** ahora — es el patrón de
 > variantes de shadcn/ui (ej. `buttonVariants`, `badgeVariants`).

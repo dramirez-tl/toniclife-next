@@ -2,12 +2,13 @@
 
 // ViaticoFileThumb - Miniatura de un comprobante de viáticos (30-dic-2026).
 //
-// Las fotos se ven en chico (misma URL firmada que usa el visor); lo demás
-// (PDF, XML, Excel, comprimidos) sale como una ficha con su tipo. Al pulsarla
-// se abre el visor en la misma pantalla: ya no se va a otra pestaña.
+// Las fotos se ven en chico (misma URL firmada que usa el visor) y de los PDF se
+// dibuja su primera hoja; lo demás (XML, Excel, comprimidos) sale como una ficha
+// con su tipo, igual que un PDF que no se pudo leer o que pesa demasiado. Al
+// pulsarla se abre el visor en la misma pantalla: ya no se va a otra pestaña.
 //
-// La URL firmada se pide hasta que la miniatura entra a la vista, para no
-// pedir decenas de golpe en una comprobación larga.
+// La URL firmada se pide (y el PDF se dibuja) hasta que la miniatura entra a la
+// vista, para no pedir decenas de golpe en una comprobación larga.
 
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -22,7 +23,8 @@ import {
   X,
   ZoomIn,
 } from 'lucide-react';
-import { useViaticoFileUrl } from '@/hooks/useViaticos';
+import { useViaticoFileUrl, useViaticoPdfThumb } from '@/hooks/useViaticos';
+import { canThumbPdf } from '@/lib/pdf-thumbnail';
 import { cn } from '@/lib/utils';
 import { filePreviewKind, fileTypeLabel } from '@/lib/viaticos-file-preview';
 import type { ViaticoFile } from '@/types/viaticos';
@@ -78,6 +80,10 @@ export function ViaticoFileThumb({ viaticoId, file, detail, editable, deleting, 
   const { ref, seen } = useSeen<HTMLLIElement>();
   const signed = useViaticoFileUrl(viaticoId, file.id, kind === 'image' && seen);
   const src = kind === 'image' ? (signed.data?.url ?? null) : null;
+  // Primera hoja del PDF, ya dibujada como imagen; mientras llega (o si no se
+  // pudo) se ve la ficha «PDF».
+  const pdfThumb = useViaticoPdfThumb(viaticoId, file.id, kind === 'pdf' && seen && canThumbPdf(file.sizeBytes));
+  const pdfSrc = kind === 'pdf' ? (pdfThumb.data ?? null) : null;
 
   // Por URL: si llega una nueva (al abrir el visor) se vuelve a intentar.
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
@@ -114,6 +120,20 @@ export function ViaticoFileThumb({ viaticoId, file, detail, editable, deleting, 
             onError={() => setFailedSrc(src)}
             className={cn('h-full w-full object-cover transition-opacity duration-200', painted ? 'opacity-100' : 'opacity-0')}
           />
+        ) : pdfSrc ? (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element -- imagen dibujada en el navegador (data URL) */}
+            <img
+              src={pdfSrc}
+              alt=""
+              draggable={false}
+              data-pdf-thumb=""
+              className="h-full w-full bg-white object-cover object-top"
+            />
+            <span className="absolute bottom-1 left-1 rounded border border-border bg-background/95 px-1 py-px text-[9px] font-semibold leading-none tracking-wide text-foreground shadow-sm">
+              PDF
+            </span>
+          </>
         ) : (
           (kind !== 'image' || broken) && (
             <span className="flex h-full w-full flex-col items-center justify-center gap-1.5 px-1">
