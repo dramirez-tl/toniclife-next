@@ -8,6 +8,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
+import { renderPdfFirstPage } from '@/lib/pdf-thumbnail';
 import { viaticosService } from '@/services/viaticos.service';
 import type {
   ApproveViaticoDto,
@@ -32,6 +33,8 @@ export const viaticoKeys = {
   concepts: () => [...viaticoKeys.all, 'concepts'] as const,
   fileUrls: () => [...viaticoKeys.all, 'file-url'] as const,
   fileUrl: (id: string, fileId: string) => [...viaticoKeys.fileUrls(), id, fileId] as const,
+  fileThumbs: () => [...viaticoKeys.all, 'file-thumb'] as const,
+  fileThumb: (id: string, fileId: string) => [...viaticoKeys.fileThumbs(), id, fileId] as const,
 };
 
 export function useViaticos(params: ViaticoQueryParams = {}) {
@@ -69,6 +72,16 @@ export function useViaticoConcepts() {
   });
 }
 
+/** La consulta de la URL firmada: la comparten la miniatura, el visor y la miniatura de los PDF. */
+function fileUrlQuery(id: string, fileId: string) {
+  return {
+    queryKey: viaticoKeys.fileUrl(id, fileId),
+    queryFn: () => viaticosService.getFileUrl(id, fileId),
+    staleTime: 8 * 60 * 1000,
+    gcTime: 9 * 60 * 1000,
+  };
+}
+
 /**
  * URL firmada de un comprobante, para la miniatura y la ventana del visor.
  * El API la firma por 10 min: aquí se da por vieja a los 8, así que quien la
@@ -77,11 +90,31 @@ export function useViaticoConcepts() {
  */
 export function useViaticoFileUrl(id: string | undefined, fileId: string | undefined, enabled = true) {
   return useQuery({
-    queryKey: viaticoKeys.fileUrl(id ?? '', fileId ?? ''),
-    queryFn: () => viaticosService.getFileUrl(id as string, fileId as string),
+    ...fileUrlQuery(id ?? '', fileId ?? ''),
     enabled: enabled && !!id && !!fileId,
-    staleTime: 8 * 60 * 1000,
-    gcTime: 9 * 60 * 1000,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+}
+
+/**
+ * Miniatura de la primera hoja de un comprobante en PDF (imagen lista para un
+ * <img>). Se dibuja una sola vez en el navegador y se guarda 30 min: volver a la
+ * pantalla no la repite. Si el PDF no se puede leer queda en error, sin
+ * reintentos: la casilla se queda con la ficha «PDF».
+ */
+export function useViaticoPdfThumb(id: string | undefined, fileId: string | undefined, enabled = true) {
+  const queryClient = useQueryClient();
+  return useQuery({
+    queryKey: viaticoKeys.fileThumb(id ?? '', fileId ?? ''),
+    queryFn: async ({ signal }) => {
+      const { url } = await queryClient.fetchQuery(fileUrlQuery(id as string, fileId as string));
+      return renderPdfFirstPage(url, { signal });
+    },
+    enabled: enabled && !!id && !!fileId,
+    staleTime: Infinity,
+    gcTime: 30 * 60 * 1000,
+    retry: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
