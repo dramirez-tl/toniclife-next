@@ -17,6 +17,9 @@
 //   regresa con motivo.
 // - Lo que no cabe en un gasto (una factura que ampara varios, gastos no
 //   previstos) va en "Otros comprobantes".
+// - Los comprobantes se ven en miniatura y, al pulsarlos, en una ventana de la
+//   misma pantalla (fotos con zoom, PDF en el visor del navegador): ya no se
+//   abren en otra pestaña (pedido de Sistemas, 30-dic-2026).
 // - Sin la mig 199, o en solicitudes sin detalle por día, queda el flujo
 //   anterior: comprobantes generales y el total tecleado.
 
@@ -24,17 +27,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { Loader2 } from 'lucide-react';
-import {
-  ArchiveBoxIcon,
-  ArrowUpTrayIcon,
-  ChatBubbleLeftEllipsisIcon,
-  CheckCircleIcon,
-  CodeBracketIcon,
-  DocumentIcon,
-  DocumentTextIcon,
-  PhotoIcon,
-  XMarkIcon,
-} from '@heroicons/react/24/outline';
+import { ArrowUpTrayIcon, ChatBubbleLeftEllipsisIcon, CheckCircleIcon } from '@heroicons/react/24/outline';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -49,7 +42,6 @@ import {
   useVerifyViaticoProof,
   useViaticoConcepts,
 } from '@/hooks/useViaticos';
-import { viaticosService } from '@/services/viaticos.service';
 import { dayHeader } from '@/lib/viaticos-week';
 import {
   filesOfItem,
@@ -61,7 +53,10 @@ import {
   submitWarnings,
   type ProofItem,
 } from '@/lib/viaticos-proof';
+import { fileSizeLabel } from '@/lib/viaticos-file-preview';
 import { money, sanitizeAmount } from './ViaticoDayGrid';
+import { ViaticoFileThumb } from './ViaticoFileThumb';
+import { ViaticoFileViewer, type ViaticoViewerEntry } from './ViaticoFileViewer';
 import type { Viatico, ViaticoFile, ViaticoFileKind } from '@/types/viaticos';
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
@@ -70,9 +65,6 @@ const ACCEPT_ANY =
   'image/*,.heic,.pdf,.xml,.xlsx,.zip,.rar,application/pdf,application/xml,text/xml,application/zip';
 const ACCEPT_RECEIPT = 'image/*,.heic,.pdf,application/pdf';
 const ACCEPT_INVOICE = '.pdf,.xml,application/pdf,application/xml,text/xml,image/*';
-
-const fmtSize = (bytes: number) =>
-  bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 
 export const fmtDateTime = (iso: string | null | undefined) =>
   iso
@@ -85,20 +77,14 @@ export const fmtDateTime = (iso: string | null | undefined) =>
       })
     : '—';
 
+/** Peso y fecha de subida de un comprobante: "2.4 MB · 30 dic 2026, 10:41". */
+const fileDetail = (f: ViaticoFile) => `${fileSizeLabel(f.sizeBytes)} · ${fmtDateTime(f.createdAt)}`;
+
 function errorMessage(e: unknown, fallback: string): string {
   const err = e as { response?: { data?: { message?: string | string[] } } };
   const m = err?.response?.data?.message;
   if (Array.isArray(m)) return m.join(' · ');
   return m || fallback;
-}
-
-function FileIcon({ mime }: { mime: string }) {
-  const cls = 'h-4 w-4 shrink-0 text-muted-foreground';
-  if (mime.startsWith('image/')) return <PhotoIcon className={cls} />;
-  if (mime === 'application/pdf') return <DocumentTextIcon className={cls} />;
-  if (mime.includes('xml')) return <CodeBracketIcon className={cls} />;
-  if (mime.includes('zip') || mime.includes('rar')) return <ArchiveBoxIcon className={cls} />;
-  return <DocumentIcon className={cls} />;
 }
 
 /** Mensaje del resto: + sobró (se devuelve), − gastó de más, 0 exacto. */
@@ -125,10 +111,11 @@ export function BalanceNote({ balance, mine }: { balance: number; mine: boolean 
 }
 
 /**
- * Caja de archivos de un tipo: lista, botón para agregar y zona para soltar.
- * En solo lectura muestra la lista (o un guion si no hay).
+ * Caja de archivos de un tipo: miniaturas, botón para agregar y zona para soltar.
+ * En solo lectura muestra las miniaturas (o un guion si no hay).
  */
 function FilesBox({
+  viaticoId,
   label,
   hint,
   files,
@@ -137,9 +124,10 @@ function FilesBox({
   busy,
   deletingId,
   onPick,
-  onView,
+  onOpen,
   onDelete,
 }: {
+  viaticoId: string;
   label: string;
   hint?: string;
   files: ViaticoFile[];
@@ -148,7 +136,8 @@ function FilesBox({
   busy: boolean;
   deletingId: string | null;
   onPick: (files: File[]) => void;
-  onView: (f: ViaticoFile) => void;
+  /** Abre el comprobante en el visor de la pantalla. */
+  onOpen: (f: ViaticoFile) => void;
   onDelete: (f: ViaticoFile) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -216,34 +205,18 @@ function FilesBox({
       {files.length === 0 ? (
         <p className="mt-1 text-xs text-muted-foreground">{editable ? (hint ?? 'Suelta aquí los archivos') : '—'}</p>
       ) : (
-        <ul className="mt-1 space-y-1">
+        <ul className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(5rem,1fr))] gap-2">
           {files.map((f) => (
-            <li key={f.id} className="flex items-center gap-1.5 rounded bg-muted/60 px-2 py-1">
-              <FileIcon mime={f.mimeType} />
-              <button
-                type="button"
-                className="min-w-0 flex-1 truncate text-left text-xs text-foreground hover:underline"
-                title={`${f.fileName} · ${fmtSize(f.sizeBytes)} · ${fmtDateTime(f.createdAt)}`}
-                onClick={() => onView(f)}
-              >
-                {f.fileName}
-              </button>
-              {editable && (
-                <button
-                  type="button"
-                  aria-label={`Quitar ${f.fileName}`}
-                  className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-background hover:text-red-700 disabled:opacity-50"
-                  disabled={deletingId === f.id}
-                  onClick={() => onDelete(f)}
-                >
-                  {deletingId === f.id ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <XMarkIcon className="h-3.5 w-3.5" />
-                  )}
-                </button>
-              )}
-            </li>
+            <ViaticoFileThumb
+              key={f.id}
+              viaticoId={viaticoId}
+              file={f}
+              detail={fileDetail(f)}
+              editable={editable}
+              deleting={deletingId === f.id}
+              onOpen={onOpen}
+              onDelete={onDelete}
+            />
           ))}
         </ul>
       )}
@@ -306,6 +279,9 @@ export function ViaticoProofWorkspace({ viatico: v, canApprove }: { viatico: Via
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
+  // Comprobante abierto en el visor. Al cerrar se conserva cuál era, para que
+  // la ventana no se quede vacía mientras se desvanece.
+  const [viewer, setViewer] = useState<{ fileId: string; open: boolean } | null>(null);
   const router = useRouter();
 
   const upload = useUploadViaticoFiles();
@@ -365,23 +341,39 @@ export function ViaticoProofWorkspace({ viatico: v, canApprove }: { viatico: Via
     }
   };
 
-  const viewFile = async (f: ViaticoFile) => {
-    // Se abre la pestaña dentro del clic (si no, el navegador la bloquea) y
-    // se le pone la URL firmada en cuanto llega.
-    const tab = window.open('about:blank', '_blank');
-    try {
-      const { url } = await viaticosService.getFileUrl(v.id, f.id);
-      if (tab) {
-        tab.opener = null;
-        tab.location.href = url;
-      } else {
-        window.location.assign(url);
+  // Los comprobantes en el orden en que se ven en la pantalla, con lo que el
+  // visor dice de cada uno: así se recorren todos con las flechas.
+  const viewerEntries = useMemo<ViaticoViewerEntry[]>(() => {
+    const out: ViaticoViewerEntry[] = [];
+    const added = new Set<string>();
+    const add = (list: ViaticoFile[], context: string) => {
+      for (const f of list) {
+        if (added.has(f.id)) continue;
+        added.add(f.id);
+        out.push({ file: f, context, detail: fileDetail(f) });
       }
-    } catch (e) {
-      tab?.close();
-      toast.error(errorMessage(e, 'No se pudo abrir el archivo.'));
+    };
+    if (perItem) {
+      for (const day of days) {
+        const h = dayHeader(day.date);
+        const when = `${h.weekday} ${h.day} ${h.month}`;
+        for (const it of day.items) {
+          add(filesOfItem(files, it.id, 'receipt'), `Recibo · ${it.conceptLabel} · ${when}`);
+          add(filesOfItem(files, it.id, 'invoice'), `Factura · ${it.conceptLabel} · ${when}`);
+        }
+      }
     }
-  };
+    add(generalFiles(files, 'receipt'), perItem ? 'Recibos generales' : 'Comprobantes');
+    add(generalFiles(files, 'invoice'), 'Facturas generales');
+    add(
+      files.filter((f) => f.kind === 'refund'),
+      'Ficha de devolución',
+    );
+    add(files, 'Comprobante');
+    return out;
+  }, [files, days, perItem]);
+
+  const openFile = (f: ViaticoFile) => setViewer({ fileId: f.id, open: true });
 
   const deleteFile = async (f: ViaticoFile) => {
     if (!window.confirm(`¿Quitar "${f.fileName}"?`)) return;
@@ -397,6 +389,7 @@ export function ViaticoProofWorkspace({ viatico: v, canApprove }: { viatico: Via
 
   const box = (label: string, kind: ViaticoFileKind, list: ViaticoFile[], accept: string, itemId?: string, hint?: string) => (
     <FilesBox
+      viaticoId={v.id}
       label={label}
       hint={hint}
       files={list}
@@ -405,7 +398,7 @@ export function ViaticoProofWorkspace({ viatico: v, canApprove }: { viatico: Via
       busy={uploadingKey === `${itemId ?? 'general'}:${kind}`}
       deletingId={deletingId}
       onPick={(picked) => void pick(kind, itemId, picked)}
-      onView={(f) => void viewFile(f)}
+      onOpen={openFile}
       onDelete={(f) => void deleteFile(f)}
     />
   );
@@ -998,6 +991,15 @@ export function ViaticoProofWorkspace({ viatico: v, canApprove }: { viatico: Via
           </div>
         </div>
       )}
+
+      <ViaticoFileViewer
+        viaticoId={v.id}
+        entries={viewerEntries}
+        fileId={viewer?.fileId ?? null}
+        open={viewer?.open ?? false}
+        onNavigate={(fileId) => setViewer({ fileId, open: true })}
+        onClose={() => setViewer((current) => (current ? { ...current, open: false } : current))}
+      />
     </div>
   );
 }
