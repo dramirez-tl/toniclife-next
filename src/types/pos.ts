@@ -201,6 +201,45 @@ export interface SaleItem {
   notes?: string;
   points: number;
   businessValue: number;
+  /** true = regalo de una campaña de membresía ($0). */
+  membershipGift?: boolean;
+  /** Promoción de temporada que tocó el renglón (mig 186); su nombre está en Sale.seasonalPromotions. */
+  seasonPromotionId?: string;
+  /** discount = cobrado con la promoción de temporada; gift = pieza gratis (3x2) o regalo, en $0. */
+  promoRole?: 'discount' | 'gift';
+  /** Lo que valió la promoción en el renglón: el descuento, o el valor de las piezas regaladas. */
+  promoDiscountAmount?: number;
+  /** true = kit vendido con promoción "sin bono" (fuera del Bono de Inscripción). */
+  kitBonusExcluded?: boolean;
+}
+
+/** Promoción de temporada usada en la venta (GET /pos/sales/:id). */
+export interface SaleSeasonalPromotion {
+  promotionId: string;
+  code: string;
+  name: string;
+  /** nxm | percent_off | fixed_price | gift_with_purchase */
+  type: string;
+  /** "20% de descuento", "3x2", "Precio especial", "Regalo por compra". */
+  typeLabel: string;
+  seasonName: string;
+  times: number;
+  discountAmount: number;
+  freeUnits: number;
+  giftUnits: number;
+  status: 'pending' | 'applied' | 'reverted';
+}
+
+/** Promoción por puntos canjeada en la venta (GET /pos/sales/:id). */
+export interface SaleRedeemedPromotion {
+  productId: string;
+  code: string;
+  name: string;
+  minPointsRequired: number;
+  pointsAtGrant: number;
+  /** true = el derecho se alcanzó con esta misma venta. */
+  grantedBySale: boolean;
+  items: { code: string; name: string; quantity: number }[];
 }
 
 export interface SalePayment {
@@ -277,6 +316,10 @@ export interface Sale {
   pointsBalanceAfter?: number;
   /** Solo si la venta trae kit de inscripción (27-oct-2026): a quién inscribió; customer null = vendido a Público general. */
   enrollment?: SaleEnrollment;
+  /** Promociones de temporada usadas en la venta (solo en el detalle). */
+  seasonalPromotions?: SaleSeasonalPromotion[];
+  /** Promociones por puntos canjeadas en la venta (solo en el detalle). */
+  promotions?: SaleRedeemedPromotion[];
 }
 
 export interface SaleEnrollmentKit {

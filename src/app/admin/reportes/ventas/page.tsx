@@ -26,6 +26,8 @@ import type { Sale, SaleEnrollment, SaleItem, SaleQueryParams, PosSaleStatus, Po
 import { posService } from '@/services/pos.service';
 import { DEFAULT_TIMEZONE, getTimezoneShortLabel, resolveTimeZone } from '@/lib/timezone-utils';
 import { saleTotalsPresentation, ticketLineAmount } from '@/lib/pos-ticket-totals';
+import { formatPromoPercent, saleLinePromo, saleLinePromoText, saleSeasonalSavings } from '@/lib/pos/sale-line-promo';
+import type { SaleLinePromo } from '@/lib/pos/sale-line-promo';
 import { STRIPE_FILTER_LABEL, STRIPE_FILTER_VALUE, isStripeFilter } from '@/lib/stripe-payments';
 import { reportsService } from '@/services/reports.service';
 import { StripePaymentsSection } from '@/components/admin/reports/StripePaymentsSection';
@@ -52,6 +54,8 @@ import {
   PrinterIcon,
   ComputerDesktopIcon,
   NoSymbolIcon,
+  TagIcon,
+  GiftIcon,
 } from '@heroicons/react/24/outline';
 import type { SalesStatsTerminalRow } from '@/types/pos';
 
@@ -338,15 +342,23 @@ function buildSaleTicketHtml(sale: Sale, branchTz: string, opts: { autoPrint: bo
     }
   })();
 
+  // Bajo cada renglón, la promoción o el descuento que tuvo (igual que el ticket de la caja):
+  // "3 x $631.00 … $1,514.40" no explica por sí solo el 20 %.
   const itemsHtml = (sale.items ?? [])
-    .map(
-      (it) => `
+    .map((it) => {
+      const promo = saleLinePromo(sale, it);
+      const promoHtml = promo
+        ? `
+        <div class="it-promo">${esc(saleLinePromoText(promo, (n) => formatCurrency(n, currency)))}</div>`
+        : '';
+      return `
       <div class="it">
         <div class="it-name">${esc(it.productName)}</div>
-        <div class="it-line"><span>${esc(it.quantity)} x ${money(it.unitPrice)}</span><span>${money(ticketLineAmount(sale, it))}</span></div>
-      </div>`,
-    )
+        <div class="it-line"><span>${esc(it.quantity)} x ${money(it.unitPrice)}</span><span>${money(ticketLineAmount(sale, it))}</span></div>${promoHtml}
+      </div>`;
+    })
     .join('');
+  const seasonalSavings = saleSeasonalSavings(sale);
 
   const paymentsHtml = (sale.payments ?? [])
     .map(
@@ -385,6 +397,7 @@ function buildSaleTicketHtml(sale: Sale, branchTz: string, opts: { autoPrint: bo
     .it { margin-bottom: 4px; }
     .it-name { }
     .it-line { display: flex; justify-content: space-between; gap: 8px; }
+    .it-promo { padding-left: 10px; font-size: 11px; }
     .tot { font-size: 14px; }
     .reprint { border: 1px solid #000; padding: 2px 6px; display: inline-block; margin-top: 4px; font-size: 10px; }
   </style></head><body>
@@ -404,6 +417,7 @@ function buildSaleTicketHtml(sale: Sale, branchTz: string, opts: { autoPrint: bo
     ${totals.tax != null ? `<div class="row"><span>${taxLabel}</span><span>${money(totals.tax)}</span></div>` : ''}
     <div class="row b tot"><span>TOTAL</span><span>${money(totals.total)} ${esc(currency)}</span></div>
     ${totals.taxIncludedAmount != null ? `<div class="row"><span>${taxLabel} incluido</span><span>${money(totals.taxIncludedAmount)}</span></div>` : ''}
+    ${seasonalSavings > 0 ? `<div class="row"><span>Ahorro por promoción</span><span>${money(seasonalSavings)}</span></div>` : ''}
     <hr />
     ${paymentsHtml}
     ${cash > 0 ? `<div class="row"><span>Recibido</span><span>${money(cash)}</span></div>` : ''}
@@ -575,6 +589,59 @@ function SaleEnrollmentCard({ enrollment, saleDate }: { enrollment: SaleEnrollme
   );
 }
 
+const LINE_PROMO_STYLES: Record<SaleLinePromo['kind'], string> = {
+  discount: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
+  in_promo: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
+  gift: 'bg-pink-50 text-pink-700 ring-pink-600/20',
+  membership_gift: 'bg-pink-50 text-pink-700 ring-pink-600/20',
+  points_promo: 'bg-violet-50 text-violet-700 ring-violet-600/20',
+  line_discount: 'bg-amber-50 text-amber-700 ring-amber-600/20',
+};
+
+/** Etiqueta bajo el producto: qué promoción o descuento tuvo el renglón (30-dic-2026). */
+function SaleLinePromoBadge({ promo }: { promo: SaleLinePromo }) {
+  const Icon =
+    promo.kind === 'gift' || promo.kind === 'membership_gift'
+      ? GiftIcon
+      : promo.kind === 'points_promo'
+        ? SparklesIcon
+        : TagIcon;
+  const text = [promo.label, promo.promoName, promo.note].filter(Boolean).join(' · ');
+  return (
+    <p className="mt-1">
+      <span
+        className={`inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset ${LINE_PROMO_STYLES[promo.kind]}`}
+        title={text}
+      >
+        <Icon className="h-3 w-3 flex-shrink-0" />
+        <span className="truncate">{text}</span>
+      </span>
+    </p>
+  );
+}
+
+/** Columna "Descuento" del detalle: lo descontado del renglón o que la pieza salió gratis. */
+function SaleLineDiscountCell({ promo, currency }: { promo: SaleLinePromo | null; currency: string }) {
+  if (promo?.kind === 'discount' || promo?.kind === 'line_discount') {
+    return (
+      <>
+        <p className="font-medium text-emerald-700">-{formatCurrency(promo.amount, currency)}</p>
+        {promo.percent ? <p className="text-xs text-gray-400">{formatPromoPercent(promo.percent)}</p> : null}
+      </>
+    );
+  }
+  if (promo?.kind === 'gift' || promo?.kind === 'membership_gift') {
+    return (
+      <>
+        <p className="font-medium text-pink-700">Gratis</p>
+        {promo.amount > 0 ? <p className="text-xs text-gray-400">valor {formatCurrency(promo.amount, currency)}</p> : null}
+      </>
+    );
+  }
+  if (promo?.kind === 'points_promo') return <span className="text-xs font-medium text-violet-700">Por puntos</span>;
+  return <span className="text-gray-300">—</span>;
+}
+
 function SaleDetailPanel({
   sale,
   onClose,
@@ -600,6 +667,9 @@ function SaleDetailPanel({
   // prorrateo, así que se muestra Subtotal bruto, Cupón −D, Total e "IVA
   // incluido" (las filas suman); sin descuento global, igual que siempre.
   const totals = saleTotalsPresentation(view);
+  // Informativo: lo que el cliente dejó de pagar por promociones de temporada (los importes
+  // de los renglones ya vienen netos).
+  const seasonalSavings = saleSeasonalSavings(view);
 
   const itemColumns: DataTableColumn<SaleItem>[] = [
     {
@@ -607,13 +677,17 @@ function SaleDetailPanel({
       header: 'Producto',
       headerClassName: 'text-left px-4 py-2.5 text-xs font-medium text-gray-500',
       cellClassName: 'px-4 py-3',
-      render: (item) => (
-        <>
-          <p className="font-medium text-gray-900">{item.productName}</p>
-          <p className="text-xs text-gray-400">{item.productSku}</p>
-          {item.lotNumber && <p className="text-xs text-gray-400">Lote: {item.lotNumber}</p>}
-        </>
-      ),
+      render: (item) => {
+        const promo = saleLinePromo(view, item);
+        return (
+          <>
+            <p className="font-medium text-gray-900">{item.productName}</p>
+            <p className="text-xs text-gray-400">{item.productSku}</p>
+            {item.lotNumber && <p className="text-xs text-gray-400">Lote: {item.lotNumber}</p>}
+            {promo && <SaleLinePromoBadge promo={promo} />}
+          </>
+        );
+      },
     },
     {
       key: 'quantity',
@@ -628,6 +702,15 @@ function SaleDetailPanel({
       headerClassName: 'text-right px-3 py-2.5 text-xs font-medium text-gray-500',
       cellClassName: 'px-3 py-3 text-right text-gray-700',
       render: (item) => formatCurrency(item.unitPrice, currency),
+    },
+    {
+      key: 'discount',
+      // Promoción de temporada o descuento de línea del renglón (el cupón o descuento global
+      // va una sola vez, en los totales).
+      header: 'Descuento',
+      headerClassName: 'text-right px-3 py-2.5 text-xs font-medium text-gray-500',
+      cellClassName: 'px-3 py-3 text-right whitespace-nowrap',
+      render: (item) => <SaleLineDiscountCell promo={saleLinePromo(view, item)} currency={currency} />,
     },
     {
       key: 'points',
@@ -790,6 +873,15 @@ function SaleDetailPanel({
               <div className="flex justify-between text-xs text-gray-500">
                 <span>{taxLabel} incluido</span>
                 <span>{formatCurrency(totals.taxIncludedAmount, currency)}</span>
+              </div>
+            )}
+            {seasonalSavings > 0 && (
+              <div className="flex justify-between text-xs text-emerald-700">
+                <span className="flex items-center gap-1">
+                  <TagIcon className="h-3.5 w-3.5" />
+                  Ahorro por promoción (ya descontado en los renglones)
+                </span>
+                <span>{formatCurrency(seasonalSavings, currency)}</span>
               </div>
             )}
           </div>

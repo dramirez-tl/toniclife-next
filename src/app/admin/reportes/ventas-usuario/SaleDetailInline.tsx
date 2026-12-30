@@ -8,6 +8,7 @@
 import { useSale } from '@/hooks/usePos';
 import { paymentMethodLabel } from '@/lib/delivery-print';
 import { saleTotalsPresentation } from '@/lib/pos-ticket-totals';
+import { saleLinePromo, saleLinePromoText } from '@/lib/pos/sale-line-promo';
 import { DEFAULT_TIMEZONE, formatDateTimeLocal } from '@/lib/timezone-utils';
 
 const STATUS_LABELS: Record<string, { label: string; className: string }> = {
@@ -127,16 +128,21 @@ export function SaleDetailInline({ saleId, timeZone = DEFAULT_TIMEZONE }: { sale
           </tr>
         </thead>
         <tbody>
-          {sale.items.map((it) => (
+          {sale.items.map((it) => {
+            // Promoción de temporada, promoción por puntos, regalo o descuento de línea propio
+            // (sale-line-promo.ts). Con cupón/descuento global el renglón trae la parte
+            // prorrateada del descuento de la cabecera (29-oct-2026), que se muestra una
+            // sola vez, en el pie.
+            const promo = saleLinePromo(sale, it);
+            return (
             <tr key={it.id} className="border-b border-gray-100">
               <td className="py-1 pr-2 font-mono text-gray-600">{it.productSku}</td>
               <td className="py-1 pr-2">
                 {it.productName}
-                {/* Solo descuentos de línea propios: con cupón/descuento global el renglón
-                    trae la parte prorrateada del descuento de la cabecera (29-oct-2026) y
-                    se muestra una sola vez, en el pie. */}
-                {it.discountAmount > 0 && !(sale.discountAmount > 0) ? (
-                  <span className="ml-1 text-xs text-gray-500">(desc. {money(it.discountAmount, currency)})</span>
+                {promo ? (
+                  <span className="ml-1 text-xs text-emerald-700">
+                    ({saleLinePromoText(promo, (n) => money(n, currency))})
+                  </span>
                 ) : null}
               </td>
               <td className="py-1 text-right font-semibold">{it.quantity}</td>
@@ -144,7 +150,8 @@ export function SaleDetailInline({ saleId, timeZone = DEFAULT_TIMEZONE }: { sale
               <td className="py-1 pl-2 text-right whitespace-nowrap font-medium">{money(it.total, currency)}</td>
               <td className="py-1 pl-2 text-right whitespace-nowrap text-gray-700">{num(it.points * it.quantity)}</td>
             </tr>
-          ))}
+            );
+          })}
         </tbody>
         <tfoot>
           <tr className="border-t border-gray-200 text-xs text-gray-600">

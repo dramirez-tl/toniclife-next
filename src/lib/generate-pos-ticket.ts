@@ -5,6 +5,7 @@ import type { jsPDF } from 'jspdf';
 import type { Sale } from '@/types/pos';
 import { applyPdfFontScale, resolvePdfFontScale } from './pdf-font-scale';
 import { buildPosTicketTotals, ticketLineAmount } from './pos-ticket-totals';
+import { saleLinePromo, saleLinePromoText } from './pos/sale-line-promo';
 
 // ================================
 // Types
@@ -306,6 +307,18 @@ function renderTicketContent(doc: any, sale: Sale, LOGO_BASE64: string | null, b
       for (const nl of nameLines) {
         y = checkPage(doc, y, lh);
         doc.text(nl, colClave, y);
+        y += lh;
+      }
+    }
+
+    // Promoción o descuento del renglón, como en el ticket de la caja.
+    const promo = saleLinePromo(sale, item);
+    if (promo) {
+      const promoText = saleLinePromoText(promo, (n) => `$${fmtCurrency(n)}`);
+      const promoLines = doc.splitTextToSize(`  ${promoText}`, CONTENT_W) as string[];
+      for (const pl of promoLines) {
+        y = checkPage(doc, y, lh);
+        doc.text(pl, colClave, y);
         y += lh;
       }
     }
