@@ -30,6 +30,8 @@ export const viaticoKeys = {
   detail: (id: string) => [...viaticoKeys.details(), id] as const,
   summary: () => [...viaticoKeys.all, 'summary'] as const,
   concepts: () => [...viaticoKeys.all, 'concepts'] as const,
+  fileUrls: () => [...viaticoKeys.all, 'file-url'] as const,
+  fileUrl: (id: string, fileId: string) => [...viaticoKeys.fileUrls(), id, fileId] as const,
 };
 
 export function useViaticos(params: ViaticoQueryParams = {}) {
@@ -64,6 +66,24 @@ export function useViaticoConcepts() {
     queryKey: viaticoKeys.concepts(),
     queryFn: () => viaticosService.getConcepts(),
     staleTime: 10 * 60 * 1000,
+  });
+}
+
+/**
+ * URL firmada de un comprobante, para la miniatura y la ventana del visor.
+ * El API la firma por 10 min: aquí se da por vieja a los 8, así que quien la
+ * vuelva a necesitar (abrir el visor) pide una nueva antes de que venza. No se
+ * renueva sola: una imagen ya pintada no la necesita y volvería a descargarse.
+ */
+export function useViaticoFileUrl(id: string | undefined, fileId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: viaticoKeys.fileUrl(id ?? '', fileId ?? ''),
+    queryFn: () => viaticosService.getFileUrl(id as string, fileId as string),
+    enabled: enabled && !!id && !!fileId,
+    staleTime: 8 * 60 * 1000,
+    gcTime: 9 * 60 * 1000,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
 }
 
