@@ -131,7 +131,7 @@ export function ViaticoFileThumb({ viaticoId, file, detail, editable, deleting, 
           {kind === 'other' ? <Download className="h-5 w-5" /> : <ZoomIn className="h-5 w-5" />}
         </span>
       </button>
-      <p className="mt-1 truncate text-[11px] leading-tight text-foreground" title={file.fileName}>
+      <p className="mt-1 line-clamp-2 [overflow-wrap:anywhere] text-[11px] leading-tight text-foreground" title={file.fileName}>
         {file.fileName}
       </p>
       {editable && (

@@ -12,11 +12,12 @@
 // - Lo que el navegador no pinta (HEIC, XML, Excel, ZIP/RAR): botón para descargar.
 // - Con ← y → se recorren todos los comprobantes de la solicitud.
 //
-// Siempre desde la URL firmada del API (dura 10 min): si se deja abierta mucho
-// tiempo, «Volver a cargar» pide una nueva.
+// Siempre desde la URL firmada del API (dura 10 min). «Abrir en otra pestaña» y
+// «Descargar» piden una recién firmada: sirven aunque la ventana lleve rato abierta.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
+import { toast } from 'sonner';
 import {
   ChevronLeft,
   ChevronRight,
@@ -24,7 +25,6 @@ import {
   ExternalLink,
   Loader2,
   Maximize2,
-  RefreshCw,
   RotateCw,
   X,
   ZoomIn,
@@ -33,6 +33,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { useViaticoFileUrl } from '@/hooks/useViaticos';
+import { viaticosService } from '@/services/viaticos.service';
 import { cn } from '@/lib/utils';
 import {
   ZOOM_CLICK,
@@ -86,6 +87,42 @@ export function ViaticoFileViewer({ viaticoId, entries, fileId, open, onNavigate
   const signed = useViaticoFileUrl(viaticoId, file?.id, open && !!file);
   // Mientras se pide una URL nueva no se usa la anterior: puede estar vencida.
   const url = signed.isFetching ? null : (signed.data?.url ?? null);
+
+  // Fuera de la ventana (otra pestaña o descarga) siempre con una URL recién
+  // firmada: la que se está viendo puede llevar más de 10 min abierta.
+  const openInTab = async () => {
+    if (!file) return;
+    // La pestaña se abre dentro del clic (si no, el navegador la bloquea) y se
+    // le pone la URL en cuanto llega.
+    const tab = window.open('about:blank', '_blank');
+    if (!tab) {
+      toast.error('El navegador bloqueó la pestaña nueva. Permite las ventanas emergentes de este sitio.');
+      return;
+    }
+    try {
+      const fresh = await viaticosService.getFileUrl(viaticoId, file.id);
+      tab.opener = null;
+      tab.location.href = fresh.url;
+    } catch {
+      tab.close();
+      toast.error('No se pudo abrir el archivo.');
+    }
+  };
+  const download = async () => {
+    if (!file) return;
+    try {
+      const fresh = await viaticosService.getFileUrl(viaticoId, file.id);
+      // En un marco oculto: la descarga arranca sin sacar a nadie de la pantalla.
+      const frame = document.createElement('iframe');
+      frame.style.display = 'none';
+      frame.src = fresh.url;
+      document.body.appendChild(frame);
+      window.setTimeout(() => frame.remove(), 60_000);
+      toast.success(`Descargando ${file.fileName}`);
+    } catch {
+      toast.error('No se pudo descargar el archivo.');
+    }
+  };
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
@@ -158,28 +195,16 @@ export function ViaticoFileViewer({ viaticoId, entries, fileId, open, onNavigate
               )}
 
               <div className="flex items-center gap-0.5">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  disabled={signed.isFetching}
-                  onClick={() => void signed.refetch()}
-                  aria-label="Volver a cargar"
-                  title="Volver a cargar"
-                >
-                  <RefreshCw aria-hidden className={cn(signed.isFetching && 'animate-spin')} />
-                </Button>
-                {url && kind !== 'other' && (
-                  <Button variant="ghost" size="icon-sm" asChild>
-                    <a
-                      href={url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label="Abrir en otra pestaña"
-                      title="Abrir en otra pestaña"
-                    >
-                      <ExternalLink aria-hidden />
-                    </a>
+                {kind !== 'other' && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={() => void openInTab()}
+                    aria-label="Abrir en otra pestaña"
+                    title="Abrir en otra pestaña"
+                  >
+                    <ExternalLink aria-hidden />
                   </Button>
                 )}
                 <DialogClose asChild>
@@ -208,11 +233,12 @@ export function ViaticoFileViewer({ viaticoId, entries, fileId, open, onNavigate
                   file={file}
                   url={url}
                   onRetry={() => void signed.refetch()}
+                  onOpenInTab={() => void openInTab()}
                 />
               ) : kind === 'pdf' ? (
-                <PdfStage key={`${file.id}|${url}`} file={file} url={url} />
+                <PdfStage key={`${file.id}|${url}`} file={file} url={url} onOpenInTab={() => void openInTab()} />
               ) : (
-                <DownloadStage file={file} url={url} />
+                <DownloadStage file={file} onDownload={() => void download()} />
               )}
             </div>
           </>
@@ -257,25 +283,23 @@ function StageMessage({
 }
 
 /** Lo que no se puede pintar: se descarga. El archivo sale con su nombre original. */
-function DownloadStage({ file, url }: { file: ViaticoFile; url: string }) {
+function DownloadStage({ file, onDownload }: { file: ViaticoFile; onDownload: () => void }) {
   return (
     <StageMessage
       icon={<ViaticoFileTypeIcon file={file} className="h-12 w-12 text-muted-foreground" />}
       title={`Este archivo (${fileTypeLabel(file)}) no se puede ver aquí`}
       text="Descárgalo para abrirlo en tu equipo."
     >
-      <Button size="sm" asChild>
-        <a href={url} target="_blank" rel="noopener noreferrer">
-          <Download aria-hidden />
-          Descargar
-        </a>
+      <Button type="button" size="sm" onClick={onDownload}>
+        <Download aria-hidden />
+        Descargar
       </Button>
     </StageMessage>
   );
 }
 
 /** PDF en el visor del navegador (zoom, páginas, imprimir y descargar son suyos). */
-function PdfStage({ file, url }: { file: ViaticoFile; url: string }) {
+function PdfStage({ file, url, onOpenInTab }: { file: ViaticoFile; url: string; onOpenInTab: () => void }) {
   return (
     <>
       {/* Queda detrás del PDF: solo se ve mientras carga o si el navegador no lo pinta (algunos celulares). */}
@@ -284,11 +308,9 @@ function PdfStage({ file, url }: { file: ViaticoFile; url: string }) {
         title="Abriendo el PDF…"
         text="Si no aparece en unos segundos, ábrelo en otra pestaña."
       >
-        <Button variant="outline" size="sm" asChild>
-          <a href={url} target="_blank" rel="noopener noreferrer">
-            <ExternalLink aria-hidden />
-            Abrir en otra pestaña
-          </a>
+        <Button type="button" variant="outline" size="sm" onClick={onOpenInTab}>
+          <ExternalLink aria-hidden />
+          Abrir en otra pestaña
         </Button>
       </StageMessage>
       <iframe src={url} title={file.fileName} className="absolute inset-0 h-full w-full border-0" />
@@ -327,7 +349,17 @@ function anchorFor(scroller: HTMLElement | null, box: HTMLElement | null, client
   };
 }
 
-function ImageStage({ file, url, onRetry }: { file: ViaticoFile; url: string; onRetry: () => void }) {
+function ImageStage({
+  file,
+  url,
+  onRetry,
+  onOpenInTab,
+}: {
+  file: ViaticoFile;
+  url: string;
+  onRetry: () => void;
+  onOpenInTab: () => void;
+}) {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const boxRef = useRef<HTMLDivElement | null>(null);
   const anchorRef = useRef<Anchor | null>(null);
@@ -455,11 +487,9 @@ function ImageStage({ file, url, onRetry }: { file: ViaticoFile; url: string; on
         <Button type="button" variant="outline" size="sm" onClick={onRetry}>
           Reintentar
         </Button>
-        <Button size="sm" asChild>
-          <a href={url} target="_blank" rel="noopener noreferrer">
-            <ExternalLink aria-hidden />
-            Abrir en otra pestaña
-          </a>
+        <Button type="button" size="sm" onClick={onOpenInTab}>
+          <ExternalLink aria-hidden />
+          Abrir en otra pestaña
         </Button>
       </StageMessage>
     );

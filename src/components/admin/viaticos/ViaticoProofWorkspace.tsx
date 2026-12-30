@@ -205,7 +205,7 @@ function FilesBox({
       {files.length === 0 ? (
         <p className="mt-1 text-xs text-muted-foreground">{editable ? (hint ?? 'Suelta aquí los archivos') : '—'}</p>
       ) : (
-        <ul className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(5rem,1fr))] gap-2">
+        <ul className="mt-2 grid grid-cols-[repeat(auto-fill,6rem)] gap-2">
           {files.map((f) => (
             <ViaticoFileThumb
               key={f.id}
