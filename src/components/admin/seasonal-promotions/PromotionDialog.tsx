@@ -54,6 +54,7 @@ import {
   EMPTY_PROMOTION_FORM,
   FLAGS,
   NXM_COMBINE_OPTIONS,
+  PRICE_ROUNDING_OPTIONS,
   POINTS_MODE_OPTIONS,
   PROMO_TYPE_OPTIONS,
   type NxmCombineMode,
@@ -64,6 +65,7 @@ import {
   formFromPromotion,
   nextGroupKey,
   nxmCombineExample,
+  priceRoundingHint,
   removeProductFromGroups,
   suggestedGroupRows,
   toInputStamp,
@@ -397,6 +399,41 @@ export function PromotionDialog({
                     onChange={(e) => set({ percent: e.target.value })}
                     disabled={readOnly}
                   />
+                </div>
+                <div className="grid gap-1.5 md:col-span-3">
+                  <p id={inputId('rounding')} className="text-sm font-medium text-gray-900">
+                    Centavos del precio con descuento
+                  </p>
+                  <div role="radiogroup" aria-labelledby={inputId('rounding')} className="flex flex-wrap gap-1.5">
+                    {PRICE_ROUNDING_OPTIONS.map((o) => {
+                      const active = form.priceRounding === o.value;
+                      return (
+                        <button
+                          key={o.value}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          title={o.hint}
+                          disabled={readOnly}
+                          onClick={() => set({ priceRounding: o.value })}
+                          className={`min-h-9 rounded-full px-3.5 py-1.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-60 ${
+                            active ? 'bg-[#3E667D] text-white' : 'bg-white text-gray-700 ring-1 ring-gray-300 hover:bg-gray-100'
+                          }`}
+                        >
+                          {o.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-xs text-gray-600">{priceRoundingHint(form.priceRounding)}</p>
+                  {form.priceRounding !== 'none' && (
+                    <p className="text-xs text-gray-500">
+                      Aplica al precio de lista del cliente (con IVA en México y Frontera; en Estados Unidos el
+                      impuesto se suma después y puede dejar centavos). La tienda en línea lo cobra así de
+                      inmediato; en caja, solo las terminales con POS 2.8.2 o posterior (una caja sin
+                      actualizar sigue cobrando con centavos). Las ventas ya hechas no cambian.
+                    </p>
+                  )}
                 </div>
               </div>
             )}

@@ -3,6 +3,7 @@ import {
   DEFAULT_ART_RATIO,
   EMPTY_PROMOTION_FORM,
   EMPTY_SEASON_FORM,
+  PRICE_ROUNDING_OPTIONS,
   artAspectRatio,
   assignProductToGroup,
   formFromPromotion,
@@ -18,6 +19,8 @@ import {
   nxmGroupsOf,
   nxmOffer,
   nxmProgress,
+  priceRoundingHint,
+  priceRoundingOf,
   promotionSalesSummary,
   promotionSummary,
   removeProductFromGroups,
@@ -245,6 +248,79 @@ describe('promoción: formulario ⇄ payload', () => {
       config: { minQuantity: 2, minAmount: null, repeat: true },
       gifts: [{ productId: 'sh', quantity: 1 }],
       excludesKitBonus: false,
+    });
+  });
+
+  describe('% de descuento: centavos del precio con descuento', () => {
+    const PERCENT: SeasonPromotion = {
+      ...PROMO,
+      id: 'p20',
+      code: 'FINDEANO-20',
+      name: 'Fin de año 20 %',
+      type: 'percent_off',
+      typeLabel: '20% de descuento',
+      config: { percent: 20, discountPoints: true },
+    };
+
+    it('una promoción sin la opción abre en "Con centavos" y al guardar manda null', () => {
+      const form = formFromPromotion(PERCENT);
+      expect(form.priceRounding).toBe('none');
+      expect(validatePromotionForm(form, SEASON_CTX)).toEqual([]);
+      // La regla de puntos no viaja: el API conserva la que la promoción tenía.
+      expect(toPromotionPayload(form, 'edit').config).toEqual({ percent: 20, priceRounding: null });
+    });
+
+    it('lo guardado regresa al formulario y vuelve a viajar igual', () => {
+      for (const mode of ['nearest', 'down'] as const) {
+        const saved: SeasonPromotion = { ...PERCENT, config: { percent: 20, priceRounding: mode } };
+        const form = formFromPromotion(saved);
+        expect(form.priceRounding).toBe(mode);
+        expect(toPromotionPayload(form, 'edit').config).toEqual({ percent: 20, priceRounding: mode });
+      }
+    });
+
+    it('elegir "sin centavos" en una promoción nueva lo manda en la config', () => {
+      const form = {
+        ...EMPTY_PROMOTION_FORM,
+        name: 'Fin de año 20 %',
+        type: 'percent_off' as const,
+        percent: '20',
+        priceRounding: 'nearest' as const,
+        eligible: [{ productId: 'a', sku: 'A', name: 'A', quantity: '1' }],
+      };
+      expect(validatePromotionForm(form, SEASON_CTX)).toEqual([]);
+      expect(toPromotionPayload(form, 'create')).toMatchObject({
+        type: 'percent_off',
+        config: { percent: 20, priceRounding: 'nearest' },
+      });
+    });
+
+    it('regresar a "Con centavos" manda null para apagarlo', () => {
+      const saved: SeasonPromotion = { ...PERCENT, config: { percent: 20, priceRounding: 'nearest' } };
+      const form = { ...formFromPromotion(saved), priceRounding: 'none' as const };
+      expect(toPromotionPayload(form, 'edit').config).toEqual({ percent: 20, priceRounding: null });
+    });
+
+    it('los otros tipos no mandan la llave ni la leen', () => {
+      expect(toPromotionPayload(formFromPromotion(PROMO), 'edit').config).not.toHaveProperty('priceRounding');
+      const sucia = { ...PROMO, config: { ...PROMO.config, priceRounding: 'nearest' } } as unknown as SeasonPromotion;
+      expect(formFromPromotion(sucia).priceRounding).toBe('none');
+    });
+
+    it('priceRoundingOf tolera configuración vieja o sucia', () => {
+      expect(priceRoundingOf({ percent: 20 })).toBe('none');
+      expect(priceRoundingOf({ percent: 20, priceRounding: 'nearest' })).toBe('nearest');
+      expect(priceRoundingOf({ percent: 20, priceRounding: 'down' })).toBe('down');
+      expect(priceRoundingOf({ percent: 20, priceRounding: 'up' })).toBe('none');
+      expect(priceRoundingOf(null)).toBe('none');
+      expect(priceRoundingOf('nearest')).toBe('none');
+    });
+
+    it('las tres opciones traen su explicación con un ejemplo', () => {
+      expect(PRICE_ROUNDING_OPTIONS.map((o) => o.value)).toEqual(['none', 'nearest', 'down']);
+      expect(priceRoundingHint('none')).toContain('$504.80');
+      expect(priceRoundingHint('nearest')).toContain('$505');
+      expect(priceRoundingHint('down')).toContain('$504 ');
     });
   });
 

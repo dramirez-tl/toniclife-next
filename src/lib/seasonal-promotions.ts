@@ -10,6 +10,7 @@ import type {
   SeasonSalesAmount,
   SeasonStatus,
   SeasonUsageStatus,
+  SeasonalPriceRounding,
   SeasonalPromoChannel,
   SeasonalPromoType,
   SeasonalPointsMode,
@@ -289,6 +290,43 @@ export const NXM_COMBINE_OPTIONS: { value: NxmCombineMode; label: string; hint: 
   { value: 'all', label: 'Combinar todo', hint: 'Cuenta cualquier producto de la lista.' },
 ];
 
+/**
+ * Centavos del precio con "% de descuento":
+ *  - none: se cobra el porcentaje exacto, con centavos (como siempre);
+ *  - nearest: el precio de cada pieza se cierra al peso más cercano (la mitad sube);
+ *  - down: se quitan los centavos (siempre a favor del cliente).
+ */
+export type PriceRoundingMode = 'none' | SeasonalPriceRounding;
+
+export const PRICE_ROUNDING_OPTIONS: { value: PriceRoundingMode; label: string; hint: string }[] = [
+  {
+    value: 'none',
+    label: 'Con centavos',
+    hint: 'Se cobra el porcentaje exacto. Ejemplo: un producto de $631.00 con 20 % queda en $504.80.',
+  },
+  {
+    value: 'nearest',
+    label: 'Sin centavos (al peso más cercano)',
+    hint: 'El precio de cada pieza se cierra al peso más cercano. Ejemplo: $504.80 se cobra en $505 y $250.40 en $250.',
+  },
+  {
+    value: 'down',
+    label: 'Sin centavos (hacia abajo)',
+    hint: 'Se quitan los centavos del precio de cada pieza. Ejemplo: $504.80 se cobra en $504 y $250.40 en $250.',
+  },
+];
+
+/** Texto de la opción elegida, para el formulario. */
+export function priceRoundingHint(mode: PriceRoundingMode): string {
+  return (PRICE_ROUNDING_OPTIONS.find((o) => o.value === mode) ?? PRICE_ROUNDING_OPTIONS[0]).hint;
+}
+
+/** Lo guardado en la promoción, llevado a la opción del formulario. Tolera configuración vieja o sucia. */
+export function priceRoundingOf(config: unknown): PriceRoundingMode {
+  const raw = (config && typeof config === 'object' ? config : {}) as Record<string, unknown>;
+  return raw.priceRounding === 'nearest' || raw.priceRounding === 'down' ? raw.priceRounding : 'none';
+}
+
 /** Un grupo de productos que se combinan, en el formulario. */
 export interface PromotionGroupRow {
   /** Llave local de la fila (no viaja al API). */
@@ -311,6 +349,8 @@ export interface PromotionFormValues {
   groups: PromotionGroupRow[];
   // percent_off
   percent: string;
+  /** Centavos del precio con descuento (solo "% de descuento"). */
+  priceRounding: PriceRoundingMode;
   // fixed_price: por código de país
   prices: Record<string, string>;
   // gift_with_purchase
@@ -346,6 +386,7 @@ export const EMPTY_PROMOTION_FORM: PromotionFormValues = {
   combineMode: 'same',
   groups: [],
   percent: '',
+  priceRounding: 'none',
   prices: {},
   minQuantity: '',
   minAmount: '',
@@ -391,6 +432,7 @@ export function formFromPromotion(p: SeasonPromotion): PromotionFormValues {
     combineMode: cfg.sameProductOnly === false ? 'all' : groups.length > 0 ? 'groups' : 'same',
     groups,
     percent: cfg.percent != null ? String(cfg.percent) : '',
+    priceRounding: p.type === 'percent_off' ? priceRoundingOf(cfg) : 'none',
     prices,
     minQuantity: cfg.minQuantity != null ? String(cfg.minQuantity) : '',
     minAmount: cfg.minAmount != null ? String(cfg.minAmount) : '',
@@ -547,7 +589,12 @@ export function toPromotionPayload(
       break;
     }
     case 'percent_off':
-      config = { percent: parseDecimal(v.percent) };
+      // `priceRounding` viaja siempre: null apaga "sin centavos" (si no viajara, el API
+      // conservaría lo que la promoción tenía guardado).
+      config = {
+        percent: parseDecimal(v.percent),
+        priceRounding: v.priceRounding === 'none' ? null : v.priceRounding,
+      };
       break;
     case 'fixed_price': {
       const prices: Record<string, number> = {};
